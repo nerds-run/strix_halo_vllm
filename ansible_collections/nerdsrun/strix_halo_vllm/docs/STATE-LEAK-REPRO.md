@@ -64,9 +64,10 @@ Known-answer (short prompts): 11/11 PASS (`benchmark_results/baseline-2026-12/co
 |---|---|---|---|---|
 | 2026-12-17 baseline | — (kernel 7.1.8, fw 20260622) | 11/11 | PASS / FAIL / PASS / FAIL | yes |
 | 2026-12-17 Phase 1 | F43 final: kernel 7.3.6, linux-firmware 20261124, podman 5.8.10 | 11/11 | PASS / FAIL / PASS / FAIL | yes (same quotes) |
+| 2026-12-18 Phase 2 | Fedora 45: kernel 7.3.9, podman 6.2.1, same Lemonade 11.9.0 image | 11/11 | PASS / FAIL / PASS / FAIL | yes |
 
-The OS layer neither causes nor fixes it, so the leak lives in the
-userspace inference stack.
+Two OS changes (a kernel/firmware bump, then a release jump) neither cause
+nor fix it, so the leak lives in the userspace inference stack.
 
 ## Next
 

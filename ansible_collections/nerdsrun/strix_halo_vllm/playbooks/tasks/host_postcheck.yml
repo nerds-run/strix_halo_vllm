@@ -1,8 +1,8 @@
 ---
 # Re-converge and verify the GPU stack after a reboot into a new kernel,
 # firmware or Fedora release. Shared by host_update.yml and
-# host_release_upgrade.yml. Expects host_gpu_units_were_active from
-# host_stop_gpu_units.yml.
+# host_release_upgrade.yml. Restarts host_gpu_units_were_active from
+# host_stop_gpu_units.yml (empty, so nothing restarted, when that was skipped).
 
 - name: Re-run the hardware prerequisite checks (gfx1151 / KFD 110501, devices, Fedora)
   ansible.builtin.include_role:
@@ -79,7 +79,16 @@
 
 # A podman major-version bump can change what Quadlet accepts. A unit that no
 # longer generates is silently absent rather than failed, so check the
-# generator itself.
+# generator itself — for EVERY installed .container file, not only the units
+# that were running: a stopped profile still has to start next time, and a
+# resumed release upgrade stopped nothing, so "was active" would be empty.
+- name: Find the installed Quadlet container files
+  ansible.builtin.find:
+    paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+    patterns: "*.container"
+  register: host_postcheck_quadlet_files
+  become: false
+
 - name: Dry-run the Quadlet generator for the user units
   ansible.builtin.command:
     cmd: /usr/libexec/podman/quadlet -dryrun -user
@@ -87,12 +96,15 @@
   changed_when: false
   become: false
 
-- name: Assert every previously active unit still generates
+- name: Assert every installed Quadlet unit still generates
   ansible.builtin.assert:
     that:
       - ("---" ~ item ~ ".service---") in host_postcheck_quadlet.stdout
     fail_msg: "Quadlet no longer generates {{ item }}.service — check `quadlet -dryrun -user` output."
-  loop: "{{ host_gpu_units_were_active | default([]) }}"
+    quiet: true
+  loop: >-
+    {{ host_postcheck_quadlet_files.files | map(attribute='path') | map('basename')
+       | map('regex_replace', '\.container$', '') | list }}
 
 - name: Reload user units
   ansible.builtin.systemd_service:

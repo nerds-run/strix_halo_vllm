@@ -2,7 +2,7 @@
 # https://mise.jdx.dev/tasks/
 
 [tools]
-python = "3.12"
+python = "3.14"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -23,8 +23,8 @@ set -euo pipefail
 echo "==> Installing Ansible toolchain into .venv..."
 python -m ensurepip --upgrade 2>/dev/null || true
 python -m pip install --upgrade pip
-pip install \
-  'ansible-core>=2.17' \
+python -m pip install \
+  'ansible-core>=2.22' \
   'ansible-lint>=24' \
   'molecule>=24' \
   'molecule-plugins[docker]>=24' \
