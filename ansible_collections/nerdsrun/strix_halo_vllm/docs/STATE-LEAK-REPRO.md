@@ -1,0 +1,66 @@
+# FINDING: cross-request state leakage on the Lemonade daily driver (baseline, 2026-12-17)
+
+**Stack:** Lemonade 11.9.0, llama.cpp b10707 (rocm-stable), TheRock ROCm 7.14,
+Qwen3.8-27B-GGUF UD-Q4_K_XL (`qwen35`, hybrid: 49 of 65 layers recurrent),
+`--spec-type draft-mtp --parallel 1 --ctx-checkpoints 8 --cache-ram 24576
+--ctx-size 262144`, thinking on (the server default).
+
+## What happens
+
+A greedy needle-in-a-haystack retrieval (one sentence holding a code, in filler
+text) fails at some prompt lengths. In the failing cases, the model's reasoning
+**quotes text from earlier, unrelated requests** that is not in its prompt:
+
+- the `validate_lemonade.py` filler sentence ("…an AMD Ryzen AI Max 395 … only
+  sixteen of sixty-five layers carry a KV cache"), sent about an hour earlier;
+- the known-answer question "How many letters are in the word 'inference'?",
+  sent minutes earlier.
+
+Even a PASSING case shows it. The 4K case's reasoning reads *"Potential issue:
+previous user asked count letters and we answered 9. Now new question."*, but
+there was no previous turn in that request.
+
+| Prompt tokens | Thinking | Result |
+|---:|---|---|
+| 410–22708 | **off** (`enable_thinking:false`) | 10/10 PASS |
+| 816, 1509, 2903, 4302, 5009 | on | PASS |
+| 4027 | on | PASS, but the reasoning references a "previous user" |
+| **5703 / 5717** | on | **FAIL**, reproduced 4 times. It reasons for 472–3000 tokens, says the code is "not mentioned", and quotes earlier requests. |
+| 7972 | on | PASS |
+| **31778** | on | **FAIL**. It runs out the 2048-token budget re-reading filler. |
+
+- `cache_prompt: false` (server reports `cached_tokens: 0`) **still fails and
+  still leaks**, so this is not prompt-cache prefix reuse alone.
+- The first failure came right after short, unrelated prompts with no shared
+  prefix, so it fails on a fresh prefill too.
+- The per-request `speculative.n_max: 0` is ignored through Lemonade
+  (`draft_n` is unchanged), so MTP cannot be ruled in or out from the client.
+
+## What it means
+
+The prompt alone does not determine the model's state: some recurrent state
+from earlier sequences survives into new ones. Candidates, not yet separated:
+1. recurrent-state checkpoint restore (`--ctx-checkpoints`) picking a
+   checkpoint from another sequence;
+2. MTP draft-rejection rollback restoring a stale state;
+3. ggml-org/llama.cpp#27579 (`qwen35` output corrupt from about 4K tokens on
+   gfx1151 HIP, closed without a fix). The Vulkan path was reported clean
+   there.
+
+On a shared box this is also a **privacy problem**: one user's content can
+surface in another user's response.
+
+## Repro
+
+    python3 scripts/correctness_check.py --base-url http://HOST:13305/api/v1 \
+      --model Qwen3.8-27B-GGUF --modes needle --needle-tokens 4000,5700,8000,32000
+
+Results: `benchmark_results/baseline-2026-12/correctness-20261217-220657-lemonade-qwen38-needle.json` (gitignored; local to the operator box).
+Known-answer (short prompts): 11/11 PASS (`benchmark_results/baseline-2026-12/correctness-20261217-215002-lemonade-qwen38.json`).
+
+## Next
+
+This is the gate for the Lemonade upgrade (b10707 → b12973, ROCm 7.14 → 10.2):
+re-run the same command after Phase 3. If it persists, separate the candidates.
+The Vulkan `qwen38` profile has no MTP and no HIP, which isolates #27579. After
+that, test Lemonade with `--spec-type` removed.

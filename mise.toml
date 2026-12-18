@@ -99,6 +99,14 @@ cd "$COLLECTION_PATH"
 molecule test
 """
 
+[tasks."test:scripts"]
+description = "Unit-test the helper scripts (sweep, correctness scoring)"
+run = "python3 -m unittest discover -s scripts/tests -v"
+
+[tasks."test:correctness"]
+description = "Greedy known-answer, long-context needle and optional refusal checks against a live endpoint (pass args after --)"
+run = "SSH_AUTH_SOCK= python3 scripts/correctness_check.py"
+
 # ---------------------------------------------------------------------------
 # deploy tasks
 # ---------------------------------------------------------------------------
