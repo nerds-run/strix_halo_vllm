@@ -154,7 +154,7 @@ One change per profile: the `vulkan-radv` image (llama.cpp b10400 → b13441) to
 
 ¶ `coder-next` does not think, so its 11 known-answer replies total ~50 tokens and their per-request rate is noise (it read 54.4 → 41.9). Its row is instead the median of four greedy 400-token code generations per image. Its one miss on b13441 is the string-reversal item ("115xfg" for "1511xfg"), deterministic under greedy decoding; the same kind of fragile character-level item flipped the other way for `nemotron` (reversal) and `lightning` (multiplication). 64/66 → 65/66 across the six profiles.
 
-Batch/ubatch optima were not re-swept on b13441; with decode up on every profile the old settings were kept. The three profiles on older images (`qwen38-fp4`, `deepseek-v4`, `glm5`) render byte-identical units to before (`legacy_mmap_flags: true`) and were not redeployed. The `Failed to allocate pinned memory ... exceeds device buffer size limit` warning that `super`, `coder-next` and `minimax` log at load appears identically on both images: it is a fallback, not a failure.
+Batch/ubatch optima were not re-swept on b13441; with decode up on every profile the old settings were kept. The three profiles on older images (`qwen38-fp4`, `deepseek-v4`, `glm5`) render byte-identical units to before (`legacy_mmap_flags: true`) and were not redeployed. (`glm5` has since moved to b13441; see its section below.) The `Failed to allocate pinned memory ... exceeds device buffer size limit` warning that `super`, `coder-next` and `minimax` log at load appears identically on both images: it is a fallback, not a failure.
 
 The table below was measured on b10400 and is kept as the historical reference.
 
@@ -422,6 +422,24 @@ Summary-reset recovers decode by ~3 tok/s — the agent client is responsible fo
 > **Tool calling / reasoning parsers:** MiniMax's model card references `--tool-call-parser minimax_m2` and `--reasoning-parser minimax_m2_append_think`. Those are **vLLM** flags and crash `llama-server` with `invalid argument`. In llama.cpp, `--jinja` handles tool calls via the GGUF's chat template and `--reasoning-format auto` handles the reasoning output.
 
 **CUDA 13.2 warning:** [Unsloth's model card](https://huggingface.co/unsloth/MiniMax-M2.7-GGUF) warns that running these GGUFs on CUDA 13.2 produces gibberish output. This deployment uses the Vulkan backend so that path is avoided, but be aware if you repoint the container image at a CUDA build.
+
+### Qwen4-35B-A3B (qwen4 profile) — the default since 2026-12
+
+MoE, 35B total / 3B active, hybrid linear + sparse attention, vision encoder, one built-in MTP layer (`qwen4exp`, 41 blocks, 256 experts / 8 used). `UD-Q4_K_XL` is two files: the model (24.7 GB) and the per-layer n-gram "engram" table (11.5 GB), whose rows `--lazy-mode on` reads from disk on demand instead of keeping them resident (it requires mmap, hence `load_mode: mmap`). GTT in use with the model loaded at one slot × 262144 was **30.3 GiB**, less than the two files' 33.7 GiB. Measured 2026-12-18 on b13441 (Vulkan), `--spec-type draft-mtp --spec-draft-n-max 2`, MTP draft acceptance 0.69–0.94 (about 2.5 tokens per step):
+
+| Check | `qwen4` (llamacpp, Vulkan) | Lemonade Qwen3.8-27B (b12973, ROCm, MTP) |
+|---|---|---|
+| Decode, 4 greedy 400-token code generations, median | **79.2 tok/s** | 22.9 tok/s |
+| Known-answer (greedy) | 11/11 | 11/11 |
+| Needle, thinking on | 2/2 (4K, 32K) | 14/14 (2K-32K) |
+| Vision (colour of a generated image) | pass | pass |
+| Tool call + tool-result round trip | pass | pass |
+
+With b13441's default of 4 slots over a unified KV pool the same run measured 81.1, within run-to-run spread; the profile pins one slot like every hybrid profile here. About 3.5x the decode of the Qwen3.8 daily driver on the same prompts, with nothing given up on these checks. It is not a Lemonade model yet: Lemonade v2026.50.10 bundles b12973, older than the b13006 Qwen4 MTP fixes. Batch/ubatch and `spec_n_max` (the card says 2 or higher; 3 was its benchmark) are not swept yet.
+
+### GLM-5.3-Flash (glm5 profile) on mainline
+
+Moved off the from-source ROCm draft build (`vcruz305/llama.cpp:glm5next-mtp`) onto the default Vulkan image (b13441): only the 9.4 MB metadata shard changed upstream (arch `glm5next` → `glm5-next`), so the migration was one small file. Measured 2026-12-18, ctx 32768, `reasoning_effort: low`, no MTP: **20.2 tok/s** median over 4 greedy 400-token generations (the draft build smoke-tested at ~14.5), known-answer 10/11 (the miss is the string-reversal item).
 
 ### Qwen3.8-27B (qwen38 profile)
 

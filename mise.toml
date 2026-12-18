@@ -119,8 +119,14 @@ description = "Deploy the vLLM inference service"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/service.yml -i $INVENTORY"
 
 [tasks."deploy:llamacpp"]
-description = "Deploy llama.cpp Vulkan service — default profile (big: Qwen3.5-122B-A10B)"
+description = "Deploy llama.cpp Vulkan service — default profile (qwen4: Qwen4-35B-A3B)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY"
+
+# Retired 2026-12 (weights deleted, profiles kept): `big` (Qwen3.5-122B-A10B) has
+# no task of its own — `-e llamacpp_model_profile=big` re-downloads ~72 GB.
+[tasks."deploy:llamacpp:qwen4"]
+description = "Deploy llama.cpp — qwen4 profile (Qwen4-35B-A3B MoE VLM, built-in MTP, ~37GB)"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen4"
 
 [tasks."deploy:llamacpp:coder"]
 description = "Deploy llama.cpp — coder profile (Qwen3-Coder-30B-A3B) — RETIRED 2026-12, re-downloads ~33 GB"
@@ -163,7 +169,7 @@ description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agen
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
 [tasks."deploy:llamacpp:glm5"]
-description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5next, ROCm, builds its own image from source)"
+description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, ~109GB)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=glm5"
 
 [tasks."lemonade:validate"]

@@ -47,9 +47,10 @@ $EDITOR inventory/group_vars/all.yml   # tune deployment options
 # 4. Deploy
 mise run deploy:toolbox           # interactive toolbox (vLLM/ROCm)
 mise run deploy:service           # systemd vLLM API server (ROCm)
-mise run deploy:llamacpp          # llama.cpp Vulkan — 122B model (default)
-mise run deploy:llamacpp:coder    # llama.cpp — Coder 30B profile
-mise run deploy:llamacpp:fast     # llama.cpp — Fast 35B profile
+mise run deploy:llamacpp          # llama.cpp Vulkan — default profile (qwen4)
+mise run deploy:llamacpp:qwen4    # llama.cpp — Qwen4-35B-A3B MoE VLM, built-in MTP (Vulkan)
+mise run deploy:llamacpp:coder    # llama.cpp — Coder 30B profile (retired: re-downloads ~33 GB)
+mise run deploy:llamacpp:fast     # llama.cpp — Fast 35B profile (retired: re-downloads ~21 GB)
 mise run deploy:llamacpp:nemotron # llama.cpp — Nemotron Nano 30B profile
 mise run deploy:llamacpp:lightning # llama.cpp — Nemotron 3.5 Lightning 30B profile
 mise run deploy:llamacpp:super    # llama.cpp — Nemotron Super 120B profile
@@ -87,9 +88,10 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 
 | Profile | Model | Size | Active Params | tok/s | Use Case |
 |---|---|---|---|---|---|
-| `big` (default) | Qwen3.5-122B-A10B | 77 GB | 10B | **23.3** | Reasoning, vision, general |
-| `coder` | Qwen3-Coder-30B-A3B | ~20 GB | 3B | **96.6** | Coding, tool-use, agentic |
-| `fast` | Qwen3.5-35B-A3B | ~20 GB | 3B | **62.1** | Fast general + vision |
+| `qwen4` (default) | Qwen4-35B-A3B (MoE, native VLM, built-in MTP) | ~37 GB | 3B | **79.2** | General, vision, coding, agentic — the default since 2026-12 |
+| `big` (retired) | Qwen3.5-122B-A10B | 77 GB | 10B | **23.3** | Reasoning, vision, general — weights deleted 2026-12 |
+| `coder` (retired) | Qwen3-Coder-30B-A3B | ~20 GB | 3B | **96.6** | Coding, tool-use, agentic — weights deleted 2026-12 |
+| `fast` (retired) | Qwen3.5-35B-A3B | ~20 GB | 3B | **62.1** | Fast general + vision — weights deleted 2026-12 |
 | `qwen38` | Qwen3.8-27B (dense, native VLM) | ~16 GB | 27B (dense) | **12.4 fresh / 11.8 at 32K** ‡ | Vision + 262K context, best capability-per-GB — **capability tier, not a speed tier** |
 | `qwen38-fp4` | Qwen3.8-27B ROCmFP4 + MTP | ~14 GB | 27B (dense) | **29.1 on code / ~22 on prose** ‡‡ | Same model at 2.4x decode via speculative decoding — ROCmFPX fork, **full 262K ctx**, no vision |
 | `nemotron` | Nemotron-3-Nano-30B-A3B | ~20 GB | 3B | **71.1** | Coding, agentic, reasoning |
@@ -98,7 +100,7 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 | `coder-next` | Qwen3-Coder-Next-80B-A3B | ~85 GB | 3B | **42.7 fresh / 38.1 at 32K** | Agentic coding delegation worker (challenger to minimax) |
 | `minimax` | MiniMax-M2.7 (229B MoE) | ~108 GB | 10B | **28.1 fresh / 17.9 at 32K** | Long-context agentic, tool-use, reasoning |
 | `deepseek-v4` | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **17.1 fresh / 14.9 at 32K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. ROCm/HIP, **full 1M ctx** |
-| `glm5` | GLM-5.3-Flash (320B MoE, glm5next) | ~109 GB | 18B | **~14.5** (smoke test, not swept) | **Experimental.** Unmerged upstream arch — builds its own ROCm image from source; ctx 32768, native MTP off (OOMs) |
+| `glm5` | GLM-5.3-Flash (320B MoE, glm5-next) | ~109 GB | 18B | **20.2** (not swept) | Mainline llama.cpp on Vulkan since 2026-12; ctx 32768, native MTP not yet tried on mainline |
 
 > **Note:** The `nemotron` and `super` profiles require llama.cpp build **≥8351** (fixes [ggml-org/llama.cpp#20570](https://github.com/ggml-org/llama.cpp/issues/20570) — mamba-base.cpp assertion crash). Both are hybrid Mamba-Transformer architectures. The `super` profile runs at the **full native 1,048,576-token context** in ~73 GiB total on a 128 GB Strix Halo. The hybrid LatentMoE design means only 8 of 89 layers carry KV at all (the rest are constant-state Mamba-2 / MoE), so a 1M-token window costs just 2.25 GiB of KV cache — 1M is effectively free versus 512K. Non-weight memory is dominated by the ~14 GiB ubatch compute buffer instead, leaving ~50 GiB spare. Tool calling rides on `--jinja` + the GGUF's chat template; the vLLM-only `--tool-call-parser qwen3_coder` / `--reasoning-parser super_v3` flags are NOT supported by `llama-server` and will crash it.
 >
@@ -224,7 +226,8 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run ssh-key` | Pull SSH key from 1Password |
 | `mise run deploy:toolbox` | Deploy toolbox mode (vLLM/ROCm) |
 | `mise run deploy:service` | Deploy service mode (vLLM/ROCm) |
-| `mise run deploy:llamacpp` | Deploy llama.cpp/Vulkan (big profile) |
+| `mise run deploy:llamacpp` | Deploy llama.cpp/Vulkan (default profile, qwen4) |
+| `mise run deploy:llamacpp:qwen4` | Deploy llama.cpp qwen4 profile |
 | `mise run deploy:llamacpp:coder` | Deploy llama.cpp coder profile |
 | `mise run deploy:llamacpp:fast` | Deploy llama.cpp fast profile |
 | `mise run deploy:llamacpp:nemotron` | Deploy llama.cpp nemotron profile |

@@ -88,6 +88,7 @@
           ansible.builtin.assert:
             that:
               - llamacpp_model_profiles is defined
+              - "'qwen4' in llamacpp_model_profiles"
               - "'big' in llamacpp_model_profiles"
               - "'coder' in llamacpp_model_profiles"
               - "'fast' in llamacpp_model_profiles"
@@ -96,10 +97,13 @@
               - "'minimax' in llamacpp_model_profiles"
               - "'lightning' in llamacpp_model_profiles"
               - "'coder-next' in llamacpp_model_profiles"
+              - "llamacpp_model_profiles.qwen4.repo is defined"
+              - "llamacpp_model_profiles.qwen4.spec_type == 'draft-mtp'"
+              - "llamacpp_model_profiles.qwen4.draft_file is not defined"
               - "llamacpp_model_profiles.big.repo is defined"
               - "llamacpp_model_profiles.coder.jinja | bool"
               - "llamacpp_model_profiles.coder.repeat_penalty | float > 0"
-              - "llamacpp_model_profile == 'big'"
+              - "llamacpp_model_profile == 'qwen4'"
             fail_msg: "llamacpp_service defaults are malformed"
 
         - name: "Assert super profile has required Nemotron-3-Super launch config"
