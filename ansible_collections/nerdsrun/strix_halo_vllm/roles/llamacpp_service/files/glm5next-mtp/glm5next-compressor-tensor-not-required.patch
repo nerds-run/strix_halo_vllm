@@ -1,0 +1,40 @@
+From: nerdsrun/strix_halo_vllm
+Issue: model load failure "check_tensor_dims: tensor 'blk.N.indexer_compressor_gate'
+  not found" (and the ..._ape sibling) whenever glm5next is loaded WITHOUT MTP
+  (i.e. exactly the baseline, no-speculation deploy this profile starts with).
+Subject: src/models/glm5next.cpp's per-layer loop sets `mtp_flags` to
+  TENSOR_SKIP alone when `!ml.load_mtp` and the checkpoint carries both the
+  trunk and the NextN block in one file (trunk_only == false — true for
+  Unsloth's UD-Q2_K_XL). TENSOR_SKIP correctly makes the FIRST create_tensor
+  attempt (the ".weight"-suffixed name, which matches Unsloth's real tensor
+  name) return null gracefully via the "unused tensor ... ignoring" path in
+  create_tensor()'s buft_for_tensor lambda. But the code then treats that
+  null the same as "name not found" and retries with a second, bare-name
+  form that genuinely does not exist in this quant — and that second call
+  passes bare `flags` (just TENSOR_SKIP, no TENSOR_NOT_REQUIRED), so
+  check_tensor_dims's `required` argument evaluates true and it throws
+  fatally instead of returning null.
+  Fix: OR TENSOR_NOT_REQUIRED into the fallback call too, matching what the
+  first attempt already does. This does not change behavior for the case
+  the fallback exists to handle (a checkpoint using the suffix-less "convert
+  names" for these two tensors) — it only makes the TENSOR_SKIP path degrade
+  gracefully like its sibling attempt already does.
+  Confirmed on hardware: model loads and serves a real completion on ROCm/
+  HIP + gfx1151 with this patch applied and no other changes.
+
+--- a/src/models/glm5next.cpp
++++ b/src/models/glm5next.cpp
+@@ -247,11 +247,11 @@
+             // accept both Unsloth `.weight` names and the suffix-less convert names
+             layer.indexer_comp_wgate = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_WGATE, "weight", il), {n_embd, n_embd_indexer}, flags | TENSOR_NOT_REQUIRED);
+             if (!layer.indexer_comp_wgate) {
+-                layer.indexer_comp_wgate = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_WGATE, il), {n_embd, n_embd_indexer}, flags);
++                layer.indexer_comp_wgate = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_WGATE, il), {n_embd, n_embd_indexer}, flags | TENSOR_NOT_REQUIRED);
+             }
+             layer.indexer_comp_ape = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_APE, "weight", il), {n_embd_indexer, kpool}, flags | TENSOR_NOT_REQUIRED);
+             if (!layer.indexer_comp_ape) {
+-                layer.indexer_comp_ape = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_APE, il), {n_embd_indexer, kpool}, flags);
++                layer.indexer_comp_ape = create_tensor(tn(LLM_TENSOR_INDEXER_COMPRESSOR_APE, il), {n_embd_indexer, kpool}, flags | TENSOR_NOT_REQUIRED);
+             }
+         }
+ 

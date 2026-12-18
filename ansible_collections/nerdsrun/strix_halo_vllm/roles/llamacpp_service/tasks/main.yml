@@ -73,14 +73,59 @@
     - llamacpp
 
 # ------------------------------------------------------------------
-# 4. Pull container image
+# 4. Provide the container image — pull a published tag, or build one
+#    locally from source when the profile has no prebuilt image
+#    (build_dir set — see the glm5 profile for why that's needed).
 # ------------------------------------------------------------------
-- name: Pull llama.cpp Vulkan container image
+- name: Expand build directory path
+  ansible.builtin.set_fact:
+    llamacpp_service_build_dir_expanded: "{{ llamacpp_build_dir | expanduser }}/{{ llamacpp_active.build_dir | default('') }}"
+  when: llamacpp_active.build_dir is defined
+  tags:
+    - llamacpp
+
+- name: Ensure build directory exists
+  ansible.builtin.file:
+    path: "{{ llamacpp_service_build_dir_expanded }}"
+    state: directory
+    mode: "0755"
+  become: false
+  when: llamacpp_active.build_dir is defined
+  tags:
+    - llamacpp
+
+- name: Copy local Containerfile build context to the target host
+  ansible.builtin.copy:
+    src: "{{ llamacpp_active.build_dir }}/"
+    dest: "{{ llamacpp_service_build_dir_expanded }}/"
+    mode: "0644"
+  become: false
+  when: llamacpp_active.build_dir is defined
+  tags:
+    - llamacpp
+
+# --no-cache is deliberate: this clones a branch (pinned to a commit inside
+# the Containerfile, but still someone else's tree), not a registry image
+# with a stable digest, so a cached layer could serve a stale git checkout
+# from a previous COMMIT bump.
+- name: Build llama.cpp container image from source (no prebuilt tag exists)
   ansible.builtin.command:
-    cmd: "podman pull {{ llamacpp_image }}"
+    cmd: "podman build --no-cache -t {{ llamacpp_active.image }} -f Containerfile ."
+    chdir: "{{ llamacpp_service_build_dir_expanded }}"
+  become: false
+  register: llamacpp_service_image_build
+  changed_when: true
+  when: llamacpp_active.build_dir is defined
+  tags:
+    - llamacpp
+
+- name: Pull llama.cpp container image
+  ansible.builtin.command:
+    cmd: "podman pull {{ llamacpp_active.image | default(llamacpp_image) }}"
   become: false
   register: llamacpp_service_image_pull
   changed_when: "'Writing' in llamacpp_service_image_pull.stdout or 'Storing' in llamacpp_service_image_pull.stdout"
+  when: llamacpp_active.build_dir is not defined
   tags:
     - llamacpp
 
