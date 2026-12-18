@@ -154,6 +154,10 @@ run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY 
 description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agentic/long-context)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
+[tasks."deploy:llamacpp:glm5"]
+description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5next, ROCm, builds its own image from source)"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=glm5"
+
 [tasks."lemonade:validate"]
 description = "Check the live Lemonade config against every number in PERFORMANCE.md (read-only)"
 run = "SSH_AUTH_SOCK= .venv/bin/python3 scripts/validate_lemonade.py"
