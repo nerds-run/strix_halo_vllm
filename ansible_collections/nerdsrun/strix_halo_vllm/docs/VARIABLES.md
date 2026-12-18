@@ -5,7 +5,7 @@
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `strix_halo_mode` | string | `"toolbox"` | Deployment mode: `toolbox`, `service`, `both`, or `llamacpp` |
-| `strix_halo_image` | string | `"docker.io/kyuz0/vllm-therock-gfx1151:latest"` | Container image for vLLM |
+| `strix_halo_image` | string | `"docker.io/kyuz0/vllm-therock-gfx1151@sha256:07022870…"` | Container image for vLLM, pinned by digest (vLLM 0.35.0, ROCm 10.0) |
 | `strix_halo_toolbox_name` | string | `"vllm"` | Name of the toolbox container |
 | `strix_halo_target_user` | string | `"{{ ansible_user_id }}"` | User for rootless podman operations |
 | `strix_halo_require_devices` | bool | `true` | Fail if GPU device nodes are missing |
