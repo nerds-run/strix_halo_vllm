@@ -1,5 +1,10 @@
 ---
 strix_halo_image: "docker.io/kyuz0/vllm-therock-gfx1151:latest"
+# Pull strix_halo_image as part of the prereq checks. The host maintenance
+# playbooks (host_update.yml, host_release_upgrade.yml) reuse this role purely
+# for its hardware checks and turn the pull off, so an OS update never drags a
+# multi-GB image change in with it.
+strix_halo_pull_image: true
 strix_halo_toolbox_name: "vllm"
 strix_halo_target_user: "{{ ansible_user_id }}"
 strix_halo_require_devices: true

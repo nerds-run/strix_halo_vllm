@@ -187,6 +187,17 @@ description = "Run full deployment (toolbox + service + all components)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/site.yml -i $INVENTORY"
 
 # ---------------------------------------------------------------------------
+# host maintenance (OS layer only — one change per run)
+# ---------------------------------------------------------------------------
+[tasks."host:update"]
+description = "Apply all pending Fedora updates, reboot if kernel/firmware changed, re-verify the GPU stack"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/host_update.yml -i $INVENTORY"
+
+[tasks."host:release-upgrade"]
+description = "dnf system-upgrade to a new Fedora release (default 45) with a btrfs rollback snapshot, then re-verify"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/host_release_upgrade.yml -i $INVENTORY"
+
+# ---------------------------------------------------------------------------
 # verify / uninstall
 # ---------------------------------------------------------------------------
 [tasks.verify]

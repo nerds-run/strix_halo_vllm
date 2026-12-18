@@ -1,0 +1,93 @@
+---
+# host_update.yml — apply every pending Fedora update, reboot if the kernel
+# or GPU firmware changed, then re-converge and verify the GPU stack.
+#
+#   mise run host:update
+#
+# One change per run: this playbook touches packages only. Container images,
+# Lemonade and model pins are separate deploys, so a regression after this
+# runs is attributable to the OS layer. Re-run `mise run lemonade:validate`
+# and `mise run test:correctness` afterwards and diff against the last run.
+- name: "Strix Halo - Host package update"
+  hosts: all
+  gather_facts: true
+  vars:
+    host_gpu_units:
+      - lemonade-server
+      - llamacpp-server
+      - vllm-server
+    host_min_gtt_gib: 120
+    host_update_reboot_timeout: 1200
+    # Firmware loads at boot, so a firmware-only update also needs a reboot
+    # before anything measured afterwards reflects it.
+    host_update_firmware_packages:
+      - linux-firmware
+      - amd-gpu-firmware
+    host_update_force_reboot: false
+  tasks:
+    - name: Record GPU firmware versions before the update  # noqa: command-instead-of-module — a version string, not a package change
+      ansible.builtin.command:
+        cmd: "rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}\n' {{ host_update_firmware_packages | join(' ') }}"
+      register: host_update_fw_before
+      changed_when: false
+      failed_when: false
+
+    - name: Stop GPU units
+      ansible.builtin.include_tasks: tasks/host_stop_gpu_units.yml
+
+    - name: Apply all pending updates
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest  # noqa: package-latest — updating everything is the point
+        update_cache: true
+      become: true
+      register: host_update_dnf
+
+    - name: Record GPU firmware versions after the update  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}\n' {{ host_update_firmware_packages | join(' ') }}"
+      register: host_update_fw_after
+      changed_when: false
+      failed_when: false
+
+    # `rpm -q --last` orders by install time, which is what the bootloader's
+    # default entry follows; comparing version strings would mis-order 7.10
+    # against 7.3.
+    - name: Find the newest installed kernel
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          rpm -q --last kernel-core | head -1 | awk '{print $1}'
+        executable: /bin/bash
+      register: host_update_newest_kernel
+      changed_when: false
+
+    - name: Decide whether a reboot is needed
+      ansible.builtin.set_fact:
+        host_update_needs_reboot: >-
+          {{ (host_update_force_reboot | bool)
+             or (host_update_newest_kernel.stdout != 'kernel-core-' ~ ansible_facts['kernel'])
+             or (host_update_fw_before.stdout != host_update_fw_after.stdout) }}
+
+    - name: Report what changed
+      ansible.builtin.debug:
+        msg:
+          - "running kernel: {{ ansible_facts['kernel'] }}; newest installed: {{ host_update_newest_kernel.stdout }}"
+          - "firmware before: {{ host_update_fw_before.stdout_lines }}"
+          - "firmware after:  {{ host_update_fw_after.stdout_lines }}"
+          - "reboot needed: {{ host_update_needs_reboot }}"
+
+    - name: Reboot into the updated kernel and firmware
+      ansible.builtin.reboot:
+        msg: "Rebooting after a Fedora package update (host_update.yml)."
+        reboot_timeout: "{{ host_update_reboot_timeout }}"
+        post_reboot_delay: 30
+      become: true
+      when: host_update_needs_reboot | bool
+
+    - name: Re-gather facts after the reboot
+      ansible.builtin.setup:
+      when: host_update_needs_reboot | bool
+
+    - name: Re-converge and verify the GPU stack
+      ansible.builtin.include_tasks: tasks/host_postcheck.yml

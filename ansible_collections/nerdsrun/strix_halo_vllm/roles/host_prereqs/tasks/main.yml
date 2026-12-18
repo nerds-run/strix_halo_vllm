@@ -186,3 +186,4 @@
   register: host_prereqs_pull_result
   changed_when: "'Writing' in host_prereqs_pull_result.stdout or 'Storing' in host_prereqs_pull_result.stdout"
   become: false
+  when: strix_halo_pull_image | bool
