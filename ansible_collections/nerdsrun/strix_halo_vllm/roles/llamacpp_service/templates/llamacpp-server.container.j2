@@ -36,6 +36,9 @@ Exec=llama-server \
 {% if llamacpp_active.draft_device is defined %}
   --spec-draft-device {{ llamacpp_active.draft_device }} \
 {% endif -%}
+{% elif llamacpp_active.spec_type is defined %}
+  --spec-type {{ llamacpp_active.spec_type }} \
+  --spec-draft-n-max {{ llamacpp_active.spec_n_max | default(4) }} \
 {% endif -%}
 {% if llamacpp_active.main_device is defined %}
   -dev {{ llamacpp_active.main_device }} \
@@ -43,8 +46,12 @@ Exec=llama-server \
 {% if llamacpp_flash_attn %}
   -fa 1 \
 {% endif -%}
+{% if llamacpp_active.legacy_mmap_flags | default(llamacpp_legacy_mmap_flags) %}
 {% if llamacpp_active.no_mmap | default(llamacpp_no_mmap) %}
   --no-mmap \
+{% endif -%}
+{% elif (llamacpp_active.load_mode | default(llamacpp_load_mode)) | length > 0 %}
+  --load-mode {{ llamacpp_active.load_mode | default(llamacpp_load_mode) }} \
 {% endif -%}
 {% if llamacpp_active.jinja | default(false) %}
   --jinja \

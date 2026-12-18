@@ -1073,7 +1073,21 @@ llamacpp_allow_unsupported: false
 # --------------------------------------------------------------------------
 llamacpp_ngl: 999
 llamacpp_flash_attn: true
+# How llama-server loads weights. Upstream b10875 (ggml-org/llama.cpp#28334,
+# 2026-09-09) REMOVED --no-mmap and -dio outright — not deprecated: a build
+# past it exits "invalid argument" on either flag. Their replacement is
+# -lm/--load-mode none|mmap|mlock|dio|auto, which older builds reject in turn.
+# So the flag has to follow the IMAGE, not the role:
+#   legacy_mmap_flags: true  -> render --no-mmap (when no_mmap/llamacpp_no_mmap
+#                               is true), for images built before b10875
+#   otherwise                -> render --load-mode <load_mode | llamacpp_load_mode>
+# Set legacy_mmap_flags per profile on every profile pinned to a pre-b10875
+# image; the global below is the default for profiles that set nothing.
+llamacpp_legacy_mmap_flags: true
 llamacpp_no_mmap: true
+# `none` = read the weights into memory, no mmap: the --no-mmap behaviour this
+# fleet has always run with (mmap on unified memory has crashed before).
+llamacpp_load_mode: "none"
 # Logical batch. Must be >= ubatch: llama.cpp clamps the micro-batch to this, so
 # `-b 512 -ub 2048` silently runs at 512. Raised from llama.cpp's 512 default.
 llamacpp_batch_size: 4096

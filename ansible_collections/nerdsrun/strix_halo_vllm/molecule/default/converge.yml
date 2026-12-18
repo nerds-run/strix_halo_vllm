@@ -444,9 +444,26 @@
                 or (('--model-draft /models/'
                      ~ ((item.item.value.draft_repo | default(item.item.value.repo)) | regex_replace('/', '_'))
                      ~ '/' ~ item.item.value.draft_file) in _text)
-              # Speculation must never render half-configured.
+              # Speculation must never render half-configured. A built-in
+              # MTP head (spec_type set, no draft_file) speculates without
+              # loading a second model; only an external drafter adds
+              # --model-draft. A self-referencing draft_file loads the whole
+              # trunk twice (the glm5 OOM, 2026-08-28).
               - >-
-                ('--spec-type' in _text) == (item.item.value.draft_file is defined)
+                ('--spec-type' in _text)
+                == (item.item.value.draft_file is defined or item.item.value.spec_type is defined)
+              - >-
+                ('--model-draft' in _text) == (item.item.value.draft_file is defined)
+              # Load flags must follow the image. b10875 removed --no-mmap and
+              # -dio; older images reject --load-mode. Exactly one family per
+              # profile, chosen by legacy_mmap_flags.
+              - "_legacy or ('--no-mmap' not in _text)"
+              - "_legacy or ('-dio' not in (item.item.value.extra_args | default([])))"
+              - "(not _legacy) or ('--load-mode' not in _text)"
+              - >-
+                _legacy
+                or ((item.item.value.load_mode | default(llamacpp_load_mode)) | length == 0)
+                or (('--load-mode ' ~ (item.item.value.load_mode | default(llamacpp_load_mode))) in _text)
               # The vision projector is rendered only where declared.
               - >-
                 ('--mmproj' in _text) == (item.item.value.mmproj_file is defined)
@@ -470,6 +487,7 @@
             quiet: true
           vars:
             _text: "{{ item.content | b64decode }}"
+            _legacy: "{{ item.item.value.legacy_mmap_flags | default(llamacpp_legacy_mmap_flags) | bool }}"
             # Regex lives in its own scalar: nesting it as a Jinja string
             # literal collapses the escaping into an invalid character class.
             _bs_rx: >-
