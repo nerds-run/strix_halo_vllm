@@ -1,5 +1,10 @@
 # FINDING: cross-request state leakage on the Lemonade daily driver (baseline, 2026-12-17)
 
+**Status: RESOLVED by the Lemonade v2026.50.10 upgrade (llama.cpp b12973,
+TheRock ROCm 10.2.0), 2026-12-18 — 14 of 14 needle cases clean. See
+[Resolution](#resolution). Do not roll Lemonade back to 11.9.0: that image
+has the leak.**
+
 **Stack:** Lemonade 11.9.0, llama.cpp b10707 (rocm-stable), TheRock ROCm 7.14,
 Qwen3.8-27B-GGUF UD-Q4_K_XL (`qwen35`, hybrid: 49 of 65 layers recurrent),
 `--spec-type draft-mtp --parallel 1 --ctx-checkpoints 8 --cache-ram 24576
@@ -65,13 +70,22 @@ Known-answer (short prompts): 11/11 PASS (`benchmark_results/baseline-2026-12/co
 | 2026-12-17 baseline | — (kernel 7.1.8, fw 20260622) | 11/11 | PASS / FAIL / PASS / FAIL | yes |
 | 2026-12-17 Phase 1 | F43 final: kernel 7.3.6, linux-firmware 20261124, podman 5.8.10 | 11/11 | PASS / FAIL / PASS / FAIL | yes (same quotes) |
 | 2026-12-18 Phase 2 | Fedora 45: kernel 7.3.9, podman 6.2.1, same Lemonade 11.9.0 image | 11/11 | PASS / FAIL / PASS / FAIL | yes |
+| 2026-12-18 Phase 3 | **Lemonade v2026.50.10**: llama.cpp b12973, ROCm 10.2.0, same weights and flags | 11/11 | **PASS / PASS / PASS / PASS** | **none** |
+| 2026-12-18 Phase 3 sweep | same, 2K / 5.7K / 12K / 24K / 32K at depths 0.25 and 0.75 | 11/11 | 10/10 PASS | none |
 
 Two OS changes (a kernel/firmware bump, then a release jump) neither cause
 nor fix it, so the leak lives in the userspace inference stack.
 
-## Next
+## Resolution
 
-This is the gate for the Lemonade upgrade (b10707 → b12973, ROCm 7.14 → 10.2):
-re-run the same command after Phase 3. If it persists, separate the candidates.
-The Vulkan `qwen38` profile has no MTP and no HIP, which isolates #27579. After
-that, test Lemonade with `--spec-type` removed.
+The image bump changed llama.cpp (b10707 → b12973) and the ROCm runtime
+(7.14 → 10.2.0) together, with weights, flags and OS held fixed, so the fix is
+one of those two. Which one was not separated: the stack the bug lived on is
+no longer the one deployed, and the gate this finding set is met.
+
+What stays:
+- `scripts/correctness_check.py --modes needle` is the regression test. Run it
+  after every Lemonade or llama.cpp bump, with thinking on, and read the
+  reasoning, not only the verdict: the leak showed in a PASSING case first.
+- The rollback tag `localhost/pin/lemonade:11.9.0` still exists on the box for
+  emergencies, but it carries this bug. Prefer rolling forward.

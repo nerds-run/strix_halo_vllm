@@ -13,17 +13,24 @@ lemonade_container_name: lemonade-server
 
 # Pinned by digest, same discipline as llamacpp_image. The `latest` and
 # `vX.Y.Z` tags both move; a silent image move already cost this fleet 33% of
-# a profile's decode once. This digest is the linux/amd64 manifest of v11.9.0.
+# a profile's decode once. This digest is the linux/amd64 manifest of
+# v2026.50.10 (the tag's multi-arch index is sha256:6a959323...). Lemonade
+# moved to calendar versions after 11.9.0; v2026.50.10 bundles llama.cpp
+# b12973 and the TheRock ROCm 10.2.0 gfx1151 runtime.
 #
-# 11.9.0 brings three things that matter here: a llama.cpp bump — the release
-# notes say b10723, but the build this digest actually ships and that every
-# measurement here was taken on is b10707, so do not expect anything the notes
-# attribute to b10723 without checking. (Neither adds Qwen3-Next
-# support for THIS model: `qwen35` and `qwen3next` are separate architectures in
-# the binary, so that headline does not apply to these weights at all.) The
-# fixed 120s prefill timeout becoming a 600s configurable `global_timeout`
-# (26K-token prompts already take ~86s before any slot contention), and the
-# `llamacpp-hrx` backend.
+# Upgrading from 11.9.0, two behaviour changes matter to this role:
+#   - Since 2026.49.0, changing `llamacpp_args` / `merge_args` through
+#     /api/v1/models/{id}/options needs ADMIN authorization — but only when
+#     LEMONADE_ADMIN_API_KEY is set. Measured on this digest: with no keys, or
+#     with lemonade_api_key alone, step 8b's POST returns 200; once an admin key
+#     exists the same POST with the API bearer returns 403 `admin_required`.
+#     This role sets no admin key. If you add one, step 8b must send it.
+#   - The catalog's Qwen3.8-27B-GGUF entry now carries its own defaults
+#     (`--spec-type draft-mtp --parallel 1`); the role's merge_args POST still
+#     layers the slot/cache args on top.
+#
+# Rollback: the previous pin, 11.9.0 (b10707, ROCm 7.14), is tagged on the box
+# as localhost/pin/lemonade:11.9.0 (sha256:7c780707...).
 #
 # HRX is NOT enabled here. It is AMD's HRX runtime in early access, Linux and
 # gfx1100/gfx1151 only — which is exactly this hardware — claiming 30-50%
@@ -31,9 +38,9 @@ lemonade_container_name: lemonade-server
 # weights, so it is a benchmark hypothesis rather than a default. Switch with
 # `llamacpp.backend: hrx` and measure it as its own variable; do not combine it
 # with a slot change.
-lemonade_version: "11.9.0"
+lemonade_version: "2026.50.10"
 lemonade_image: >-
-  ghcr.io/lemonade-sdk/lemonade-server@sha256:7c780707cd695392a8680f557c7c1d55521383a71b1c4c5a9d9e6a226a1bee91
+  ghcr.io/lemonade-sdk/lemonade-server@sha256:070e51f3e3e91f853146ad72c3ff5ac3e574f36c9a47c0ee393d5539a969d4c8
 
 lemonade_host: "0.0.0.0"
 lemonade_port: 13305
@@ -107,8 +114,8 @@ lemonade_extra_models_mount: "/models"
 
 # Backend binaries are fetched at run time, so the image itself is
 # GPU-agnostic and there is no rocm/vulkan image variant to choose. Installing
-# a backend downloads it plus its runtime: llamacpp:rocm pulls llama.cpp
-# b10470 and the TheRock ROCm 7.14.0 gfx1151 runtime (~1.8 GB).
+# a backend downloads it plus its runtime: on v2026.50.10, llamacpp:rocm pulls
+# llama.cpp b12973 and the TheRock ROCm 10.2.0 gfx1151 runtime (~2.6 GB).
 # ds4 (DwarfStar) is deliberately NOT installed. It is the only engine that
 # reads antirez's asymmetric IQ2XXS quant, but measured head-to-head on this
 # box it loses to llama.cpp/ROCm on every axis: 12.8 tok/s against 17.08, a

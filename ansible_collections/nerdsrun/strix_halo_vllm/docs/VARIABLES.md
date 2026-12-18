@@ -113,7 +113,7 @@ Lemonade is a multi-model **router**, not a single-model server: one Quadlet uni
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `lemonade_enabled` | bool | `true` | Deploy and start the service |
-| `lemonade_version` | string | `"11.9.0"` | Upstream version, used only in unit descriptions and output — the image digest is what actually pins it |
+| `lemonade_version` | string | `"2026.50.10"` | Upstream version, used only in unit descriptions and output — the image digest is what actually pins it |
 | `lemonade_image` | string | `ghcr.io/lemonade-sdk/lemonade-server@sha256:7c780707...` | Container image, **pinned by digest**. Both `latest` and `vX.Y.Z` move. There is no rocm/vulkan image variant: backend binaries are fetched at run time, so the image is GPU-agnostic |
 | `lemonade_container_name` | string | `"lemonade-server"` | Quadlet unit and container name |
 | `lemonade_host` | string | `"0.0.0.0"` | Bind address passed to `lemond`. Must be `0.0.0.0` for `PublishPort` to reach it. Note that in 11.8.0 `--host` became an *ephemeral* override that no longer persists to `config.json` |

@@ -741,9 +741,24 @@ All numbers on AMD Ryzen AI Max+ 395, 128 GB LPDDR5x-8000, Fedora 43.
 
 ---
 
-## Lemonade Server (11.9.0)
+## Lemonade Server
 
-A second inference stack, deployed with `mise run deploy:lemonade`. Measured on the same box, build as pinned in `lemonade_service` defaults, ROCm via TheRock 7.14.0, amdgpu pinned to `high`.
+A second inference stack, deployed with `mise run deploy:lemonade`. Measured on the same box, build as pinned in `lemonade_service` defaults, amdgpu pinned to `high`. The sections after this first one were measured on 11.9.0 (llama.cpp b10707, TheRock ROCm 7.14.0) and say so.
+
+### v2026.50.10 vs 11.9.0 (measured 2026-12-18, Fedora 45, kernel 7.3.9)
+
+One change: the image (llama.cpp b10707 → b12973, ROCm 7.14 → 10.2.0). Weights, flags, OS and slot geometry held fixed. Decode is the median server-side `predicted_per_second` over the 11 greedy known-answer prompts of `scripts/correctness_check.py`: greedy makes the output, and so the MTP acceptance, repeatable, which is why it is the comparison to trust. The validator's "server eval" averages three sampled 48-token requests and swung 16.7 → 22.4 between two runs of the *same* stack.
+
+| | 11.9.0 | **v2026.50.10** | Change |
+|---|---:|---:|---:|
+| Decode, paired greedy median | 24.91 tok/s | **29.55 tok/s** | **+19%** |
+| Cold prefill TTFT (~9.4K tokens) | 24.68 s | **21.84 s** | **-12%** |
+| Warm TTFT (cached prefix) | 0.18 s | 0.15 s | |
+| Cache-hit speedup (validator) | 136.9x | 142.2x | |
+| GTT with the model resident | 36235 MiB | 36415 MiB | +180 MiB |
+| Needle retrieval, 2K-32K, thinking on | 2 of 4 (leaks earlier requests) | **14 of 14** | **fixed** — see [STATE-LEAK-REPRO.md](STATE-LEAK-REPRO.md) |
+
+The OS moves before it were flat on the same paired measure: 24.81 (F43, kernel 7.1.8) → 24.89 (F43 final, 7.3.6) → 24.91 tok/s (F45, 7.3.9).
 
 ### Qwen3.8-27B — Lemonade/ROCm vs the `qwen38` profile on Vulkan
 
