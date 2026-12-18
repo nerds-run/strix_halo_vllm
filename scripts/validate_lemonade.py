@@ -82,8 +82,20 @@ def ask(prompt, max_tokens=48):
 
 print("="*66)
 print("1. CONFIGURATION")
-h=json.loads(urllib.request.urlopen(f"http://{H}:{P}/api/v1/health",timeout=60).read())
-m=h["all_models_loaded"][0]; argv=" ".join(m["launch_command"])
+def health():
+    return json.loads(urllib.request.urlopen(f"http://{H}:{P}/api/v1/health",timeout=60).read())
+h=health()
+if not any(x.get("model_name")==M for x in h.get("all_models_loaded",[])):
+    # Nothing resident (fresh boot or service restart): Lemonade loads on first
+    # use, so a 1-token request is the load. Allow for a cold ~17 GB read.
+    print(f"   {M} not loaded — warming it with a 1-token request ...")
+    _req=urllib.request.Request(f"http://{H}:{P}/api/v1/chat/completions",
+        data=json.dumps({"model":M,"messages":[{"role":"user","content":"hi"}],
+                         "max_tokens":1}).encode(),
+        headers={"Content-Type":"application/json"})
+    urllib.request.urlopen(_req,timeout=900).read()
+    h=health()
+m=next(x for x in h["all_models_loaded"] if x.get("model_name")==M); argv=" ".join(m["launch_command"])
 import re
 got={k:(re.search(rf"--{k} (\S+)",argv).group(1) if re.search(rf"--{k} (\S+)",argv) else None)
      for k in ("parallel","ctx-size","cache-ram","ctx-checkpoints")}

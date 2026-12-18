@@ -58,6 +58,16 @@ surface in another user's response.
 Results: `benchmark_results/baseline-2026-12/correctness-20261217-220657-lemonade-qwen38-needle.json` (gitignored; local to the operator box).
 Known-answer (short prompts): 11/11 PASS (`benchmark_results/baseline-2026-12/correctness-20261217-215002-lemonade-qwen38.json`).
 
+## Re-runs
+
+| When | Stack change | Known-answer | Needle 4K / 5.7K / 8K / 32K | Leak in reasoning |
+|---|---|---|---|---|
+| 2026-12-17 baseline | — (kernel 7.1.8, fw 20260622) | 11/11 | PASS / FAIL / PASS / FAIL | yes |
+| 2026-12-17 Phase 1 | F43 final: kernel 7.3.6, linux-firmware 20261124, podman 5.8.10 | 11/11 | PASS / FAIL / PASS / FAIL | yes (same quotes) |
+
+The OS layer neither causes nor fixes it, so the leak lives in the
+userspace inference stack.
+
 ## Next
 
 This is the gate for the Lemonade upgrade (b10707 → b12973, ROCm 7.14 → 10.2):
