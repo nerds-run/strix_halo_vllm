@@ -760,6 +760,8 @@ One change: the image (llama.cpp b10707 → b12973, ROCm 7.14 → 10.2.0). Weigh
 
 The OS moves before it were flat on the same paired measure: 24.81 (F43, kernel 7.1.8) → 24.89 (F43 final, 7.3.6) → 24.91 tok/s (F45, 7.3.9).
 
+The pairing is weaker across this bump than across the OS moves: the new build's greedy outputs are not byte-identical to the old one's (658 → 685 completion tokens over the 11 prompts, all still correct), so MTP acceptance moved with the text. The direction is credible; read +19% as roughly +15-20%, not to the decimal.
+
 ### Qwen3.8-27B — Lemonade/ROCm vs the `qwen38` profile on Vulkan
 
 Same GGUF (`unsloth/Qwen3.8-27B-GGUF`, UD-Q4_K_XL), same box, different backend:
