@@ -123,6 +123,38 @@
       when: openwebui_ui_exists.rc != 0
       changed_when: true
 
+    # An existing container is otherwise left in whatever state it is in, and
+    # after a reboot that is "Exited": rootless podman does not act on
+    # `--restart unless-stopped` at boot by itself. So a reboot took the UI
+    # down and a redeploy timed out on the reachability wait below.
+    - name: Read whether the Open WebUI container is running
+      ansible.builtin.command:
+        cmd: >-
+          podman container inspect {{ openwebui_container_name }}
+          --format '{% raw %}{{.State.Running}}{% endraw %}'
+      register: openwebui_ui_running
+      when: openwebui_ui_exists.rc == 0
+      changed_when: false
+      failed_when: false
+
+    - name: Start the existing Open WebUI container
+      ansible.builtin.command:
+        cmd: "podman start {{ openwebui_container_name }}"
+      when:
+        - openwebui_ui_exists.rc == 0
+        - (openwebui_ui_running.stdout | default('') | trim) != 'true'
+      changed_when: true
+
+    # podman-restart.service starts every container whose restart policy says
+    # it should come back (`--filter should-start-on-boot=true`), which is what
+    # makes `--restart unless-stopped` mean anything across a reboot. It runs
+    # when the user manager starts, so the user needs a session or linger.
+    - name: Enable podman-restart so the container survives reboots
+      ansible.builtin.systemd_service:
+        name: podman-restart.service
+        enabled: true
+        scope: user
+
     - name: Open UI port in firewall
       ansible.posix.firewalld:
         port: "{{ openwebui_port }}/tcp"

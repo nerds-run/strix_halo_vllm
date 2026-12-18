@@ -63,6 +63,7 @@
     scope: user
   become: false
   loop: "{{ lemonade_stop_conflicting_services }}"
+  register: lemonade_service_conflicts_stopped
   failed_when: false
   when: lemonade_enabled | bool
   tags:
@@ -85,6 +86,10 @@
 # The driver frees GTT after the process exits, not when systemd returns, so
 # poll rather than sleep. `mem_info_gtt_used` is the diagnostic — `free` shows
 # nothing useful here because GTT is not accounted as process memory.
+#
+# Only when a conflicting service was actually stopped: the threshold is the
+# whole device's GTT, so on a redeploy over a Lemonade that has a model loaded
+# (~36 GB) this could never drain and burned the full timeout every time.
 - name: Wait for the driver to release GTT
   ansible.builtin.shell:
     cmd: |
@@ -98,7 +103,9 @@
   delay: 5
   changed_when: false
   failed_when: false
-  when: lemonade_enabled | bool
+  when:
+    - lemonade_enabled | bool
+    - lemonade_service_conflicts_stopped.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | list | length > 0
   tags:
     - lemonade
 
@@ -335,6 +342,20 @@
 # The extra.* names are derived from the directory that holds the GGUF, so
 # they are long and carry the uploader's handle. Alias them to the profile
 # name the rest of this collection uses.
+#
+# Read first: since 2026.4x `alias add` prints "Created alias" and exits 0 even
+# when the identical alias already exists, so its output cannot tell a no-op
+# from a change. `alias list` prints one `name -> target [...]` line each.
+- name: Read the registered model aliases
+  ansible.builtin.command:
+    cmd: "podman exec {{ lemonade_container_name }} lemonade alias list"
+  become: false
+  register: lemonade_service_alias_list
+  changed_when: false
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
 - name: Bind friendly aliases for auto-discovered models
   ansible.builtin.command:
     cmd: >-
@@ -343,8 +364,10 @@
   become: false
   loop: "{{ lemonade_aliases | dict2items }}"
   register: lemonade_service_alias
-  changed_when: "'already' not in (lemonade_service_alias.stdout | default('') | lower)"
-  when: lemonade_enabled | bool
+  changed_when: true
+  when:
+    - lemonade_enabled | bool
+    - (item.key ~ ' -> ' ~ item.value) not in (lemonade_service_alias_list.stdout | default(''))
   tags:
     - lemonade
 
