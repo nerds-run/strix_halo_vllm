@@ -30,7 +30,10 @@ llamacpp_port: 8080
 # --------------------------------------------------------------------------
 # Model profiles — select with llamacpp_model_profile
 # --------------------------------------------------------------------------
-# big:      Qwen3.5-122B-A10B — most powerful, reasoning/vision/coding (~77GB, ~22 tok/s)
+# RETIRED 2026-12 — weights deleted from the box; the profiles stay so they
+# can come back (deploying one re-downloads its GGUF). Superseded by qwen4
+# (big's and fast's role) and by qwen4/coder-next (coder's):
+# big:      Qwen3.5-122B-A10B — reasoning/vision/coding (~77GB, ~22 tok/s)
 # coder:    Qwen3-Coder-30B-A3B — coding specialist, tool-use, agentic (~20GB, ~55-65 tok/s)
 # fast:     Qwen3.5-35B-A3B — fast reasoning/vision/coding (~20GB, ~50-55 tok/s)
 # qwen38:   Qwen3.8-27B — DENSE 27B, native VLM, 262K ctx (~16GB at UD-Q4_K_XL)
@@ -73,6 +76,7 @@ llamacpp_port: 8080
 llamacpp_model_profile: "big"
 
 llamacpp_model_profiles:
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~72 GB).
   big:
     repo: "unsloth/Qwen3.5-122B-A10B-GGUF"
     file: "UD-Q4_K_XL/Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf"
@@ -84,6 +88,7 @@ llamacpp_model_profiles:
     min_p: 0.0
     jinja: false
     repeat_penalty: 0
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~33 GB).
   coder:
     repo: "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF"
     file: "UD-Q4_K_XL/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf"
@@ -95,6 +100,7 @@ llamacpp_model_profiles:
     min_p: 0.0
     jinja: true
     repeat_penalty: 1.05
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~21 GB).
   fast:
     repo: "unsloth/Qwen3.5-35B-A3B-GGUF"
     file: "UD-Q4_K_XL/Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf"

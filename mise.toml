@@ -123,11 +123,11 @@ description = "Deploy llama.cpp Vulkan service — default profile (big: Qwen3.5
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY"
 
 [tasks."deploy:llamacpp:coder"]
-description = "Deploy llama.cpp — coder profile (Qwen3-Coder-30B-A3B, tool-use)"
+description = "Deploy llama.cpp — coder profile (Qwen3-Coder-30B-A3B) — RETIRED 2026-12, re-downloads ~33 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=coder"
 
 [tasks."deploy:llamacpp:fast"]
-description = "Deploy llama.cpp — fast profile (Qwen3.5-35B-A3B, general+vision)"
+description = "Deploy llama.cpp — fast profile (Qwen3.5-35B-A3B) — RETIRED 2026-12, re-downloads ~21 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=fast"
 
 [tasks."deploy:llamacpp:qwen38"]
