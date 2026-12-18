@@ -13,15 +13,19 @@
 # and no log line — the only symptom was slower inference. Pinning makes the
 # build a deliberate choice rather than a function of when you last deployed.
 #
-# Digest below == llama.cpp build 10400, which every benchmark in
-# docs/PERFORMANCE.md was measured against.
+# Digest below == llama.cpp build 13441 (commit 6a56d78b9, the
+# vulkan-radv_20261217T202712 push; multi-arch index digest). The previous pin,
+# build 10400, is what the older docs/PERFORMANCE.md tables were measured on —
+# it is tagged on the box as localhost/pin/vulkan-radv:b10400 for rollback.
+# b13441 is past b10875, so it takes --load-mode, not --no-mmap / -dio (see
+# llamacpp_legacy_mmap_flags below).
 #
 # To move to a newer build:
 #   1. podman pull docker.io/kyuz0/amd-strix-halo-toolboxes:vulkan-radv
 #   2. podman inspect ...:vulkan-radv --format '{{.Digest}}'
 #   3. update the digest here, then RE-BENCHMARK — batch/ubatch optima and
 #      absolute throughput both move between builds.
-llamacpp_image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:41f76c4c9b58353fbb4258bb5ec7e089f3f8494c10d07190ef061a147dd7c8ad"
+llamacpp_image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:3978905ca002a0888e814886e33d7fca612c5393d83707a29f4f5f5dc96483b2"
 llamacpp_container_name: "llamacpp-server"
 llamacpp_enabled: true
 llamacpp_host: "0.0.0.0"
@@ -305,6 +309,8 @@ llamacpp_model_profiles:
     # variants), and a silent move already cost this fleet 33% of a
     # profile's decode once. This digest is ROCmFPX build 211 (a7ddbe7).
     image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:d9462a185fc410889a9501890e7f3379e080b6d3cf9a7d0831b0808bbb611ab9"
+    # Pre-b10875 build: rejects --load-mode, needs --no-mmap.
+    legacy_mmap_flags: true
     # ROCm needs the KFD compute device, not just the render node.
     devices:
       - "/dev/dri"
@@ -534,6 +540,8 @@ llamacpp_model_profiles:
     # pins (10400) — these are different points on the tree, not a version
     # ladder. Do not assume a higher number is newer across images.
     image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:1e666bff85b85e1fc877531c51ea7459a40429c8e48daee1b99eaece1c90c247"
+    # Pre-b10875 build: rejects --load-mode, needs --no-mmap.
+    legacy_mmap_flags: true
     backend: "ROCm/HIP (mainline llama.cpp) — deepseek4 has no Vulkan impl"
     devices:
       - "/dev/dri"
@@ -947,6 +955,8 @@ llamacpp_model_profiles:
     # itself pins the exact upstream commit; the tag here is just that
     # commit's short SHA so a stale image is obvious from `podman images`.
     image: "localhost/llamacpp-glm5next-mtp:4a06ec61"
+    # Pre-b10875 build: rejects --load-mode, needs --no-mmap.
+    legacy_mmap_flags: true
     backend: "ROCm/HIP (vcruz305/llama.cpp:glm5next-mtp, built from source) — glm5next has no Vulkan implementation"
     devices:
       - "/dev/dri"
@@ -1082,8 +1092,10 @@ llamacpp_flash_attn: true
 #                               is true), for images built before b10875
 #   otherwise                -> render --load-mode <load_mode | llamacpp_load_mode>
 # Set legacy_mmap_flags per profile on every profile pinned to a pre-b10875
-# image; the global below is the default for profiles that set nothing.
-llamacpp_legacy_mmap_flags: true
+# image; the global below is the default for profiles that set nothing, and
+# follows llamacpp_image (b13441: new flags). Pre-b10875 pins today:
+# qwen38-fp4 (ROCmFPX 211), deepseek-v4 (rocm b10217), glm5 (local build).
+llamacpp_legacy_mmap_flags: false
 llamacpp_no_mmap: true
 # `none` = read the weights into memory, no mmap: the --no-mmap behaviour this
 # fleet has always run with (mmap on unified memory has crashed before).

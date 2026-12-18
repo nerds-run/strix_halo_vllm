@@ -139,6 +139,25 @@ Default context lengths (8K-32K) are fine for most use cases. Only increase if y
 
 The `llamacpp` deployment mode uses the Vulkan backend instead of ROCm/HIP. This is **required** for Qwen 3.5 models which hang on ROCm ([ROCm#6027](https://github.com/ROCm/ROCm/issues/6027)).
 
+### Image b13441 vs b10400 (measured 2026-12-18, Fedora 45)
+
+One change per profile: the `vulkan-radv` image (llama.cpp b10400 → b13441) together with the load flag it requires (`--no-mmap` → `--load-mode none`, the same load behaviour under its new name). Weights, flags and batch settings unchanged. Decode is the median server-side `predicted_per_second` over the 11 greedy known-answer prompts of `scripts/correctness_check.py`, run back to back on the same boot, old image first.
+
+| Profile | Known-answer b10400 → b13441 | Decode b10400 → b13441 | Change |
+|---|---|---|---:|
+| `qwen38` | 11/11 → 11/11 | 12.35 → 12.68 | +2.7% |
+| `nemotron` | 10/11 → 11/11 | 67.53 → 72.98 | +8.1% |
+| `lightning` | 10/11 → 11/11 | 54.76 → 56.80 | +3.7% |
+| `super` | 11/11 → 11/11 | 19.12 → 19.37 | +1.3% |
+| `coder-next` ¶ | 11/11 → 10/11 | 42.98 → 46.35 | +7.8% |
+| `minimax` | 11/11 → 11/11 | 28.53 → 29.07 | +1.9% |
+
+¶ `coder-next` does not think, so its 11 known-answer replies total ~50 tokens and their per-request rate is noise (it read 54.4 → 41.9). Its row is instead the median of four greedy 400-token code generations per image. Its one miss on b13441 is the string-reversal item ("115xfg" for "1511xfg"), deterministic under greedy decoding; the same kind of fragile character-level item flipped the other way for `nemotron` (reversal) and `lightning` (multiplication). 64/66 → 65/66 across the six profiles.
+
+Batch/ubatch optima were not re-swept on b13441; with decode up on every profile the old settings were kept. The three profiles on older images (`qwen38-fp4`, `deepseek-v4`, `glm5`) render byte-identical units to before (`legacy_mmap_flags: true`) and were not redeployed. The `Failed to allocate pinned memory ... exceeds device buffer size limit` warning that `super`, `coder-next` and `minimax` log at load appears identically on both images: it is a fallback, not a failure.
+
+The table below was measured on b10400 and is kept as the historical reference.
+
 ### Confirmed Benchmarks (Vulkan)
 
 | Model | Architecture | Active Params | Size | Quant | tok/s |

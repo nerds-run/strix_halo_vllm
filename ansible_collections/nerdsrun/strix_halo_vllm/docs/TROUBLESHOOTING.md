@@ -395,15 +395,17 @@ ansible -i inventory all -m shell -a 'free -h | head -2'
 | `--max-model-len N` | `--ctx-size N` |
 | `--gpu-memory-utilization` | (vLLM-only) |
 
-**Flags also differ between BUILDS, not just between engines.** This collection now pins three different images, and their CLI surfaces are not the same:
+**Flags also differ between BUILDS, not just between engines.** This collection pins several images, and their CLI surfaces are not the same:
 
 | Image | Build | Note |
 |---|---|---|
-| `vulkan-radv` (default) | 10400 | has `--reasoning-preserve` |
-| `rocm-7.2.4-rocmfpx` (`qwen38-fp4`) | 211 | **rejects `--reasoning-preserve`** — cut from a much older base |
-| `rocm-7.2.4` (`deepseek-v4`) | 10217 | mainline; older than the Vulkan image |
+| `vulkan-radv` (default) | 13441 | has `--reasoning-preserve`, `--load-mode`, `--lazy-mode`; **rejects `--no-mmap` and `-dio`** |
+| `rocm-7.2.4-rocmfpx` (`qwen38-fp4`) | 211 | **rejects `--reasoning-preserve` and `--load-mode`** — cut from a much older base |
+| `rocm-7.2.4` (`deepseek-v4`) | 10217 | mainline; **rejects `--load-mode`** |
 
 A flag that works on one profile can hard-fail another into a systemd restart loop. Note also that build numbers do **not** order across images — 10217 is mainline and 211 is a fork, so neither is "newer".
+
+**`--no-mmap` / `-dio` vs `--load-mode`.** Upstream b10875 (ggml-org/llama.cpp#28334) removed `--no-mmap` and `-dio` outright and replaced them with `-lm/--load-mode none|mmap|mlock|dio|auto`. A build past it exits `invalid argument: --no-mmap`; a build before it exits `invalid argument: --load-mode`. The template therefore renders whichever one the profile's image takes: `legacy_mmap_flags: true` on a profile (or `llamacpp_legacy_mmap_flags` globally) means "this image predates b10875". If you repoint a profile at a different image, set or clear that key with it, and move any `-dio` in its `extra_args` to `load_mode: dio`.
 
 When in doubt, verify against the image you are actually deploying:
 
