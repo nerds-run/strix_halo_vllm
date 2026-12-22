@@ -664,6 +664,24 @@
             fail_msg: "Malformed lemonade_user_models entry: {{ item.name }}"
           loop: "{{ lemonade_user_models }}"
 
+        - name: "Assert every local Lemonade model is pinned and well formed"
+          ansible.builtin.assert:
+            that:
+              - item.name is not search('/')
+              - item.ctx_size | int > 0
+              - "('llamacpp:' ~ item.llamacpp_backend) in lemonade_backends"
+              - item.llamacpp_args is not search('--(mmproj|ctx-size|model|port)\\b')
+              - item.files | map(attribute='url') | reject('match', '^https://huggingface.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/') | list | length == 0
+              - item.files | map(attribute='sha256') | reject('match', '^[0-9a-f]{64}$') | list | length == 0
+              - item.alias is not defined or item.alias not in lemonade_aliases
+            fail_msg: >-
+              {{ item.name }}: files need a commit-pinned Hugging Face url and a
+              sha256, the backend must be installed, and args must not set a
+              flag Lemonade manages (it refuses to load the model).
+          loop: "{{ lemonade_local_models }}"
+          loop_control:
+            label: "{{ item.name }}"
+
         - name: "Assert the abliterated Qwen3.8 is offered with vision and MTP"
           ansible.builtin.assert:
             that:

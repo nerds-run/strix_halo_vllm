@@ -135,9 +135,11 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 |---|---|---:|---|
 | `Qwen3.8-27B-GGUF` | downloaded (17.2 GB) | **22.9 - 29.6 tok/s** | vision + MTP speculative decoding, both from the catalog entry |
 | `qwen38-abliterated` | downloaded (18.3 GB) | **24.4 tok/s** | huihui-ai's abliterated Qwen3.8-27B (refusal direction removed), registered as a `user.*` model so it keeps vision and MTP; see [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md) |
+| `qwen4` | downloaded (52 GB) | **64.8 tok/s** | Qwen4-35B-A3B at Q6, full 1M context, vision + MTP, on a pinned upstream Vulkan build |
+| `qwen4-abliterated` | downloaded (30 GB, shares a file with `qwen4`) | **65.9 tok/s** | huihui-ai's abliterated Qwen4-35B-A3B at Q6, same settings |
 | `deepseek-v4` | **already on disk** (0 GB added) | **17.1 tok/s** | alias for the `deepseek-v4` profile's own 2.90 bpw quant, served through Lemonade |
 
-All run on **llama.cpp/ROCm** (b12973 + TheRock ROCm 10.2.0), one model at a time. Only one inference stack can hold the GPU, and that is now enforced by systemd rather than by convention: the Quadlet carries `Conflicts=llamacpp-server.service` and `Conflicts=vllm-server.service`, so starting either one stops Lemonade and vice versa. The role also stops them at deploy time and waits for GTT to drain, because `Conflicts=` releases the unit but the driver frees GTT only when the process exits.
+The Qwen4 models run on **llama.cpp/Vulkan** (b13435), the rest on **llama.cpp/ROCm** (b12973 + TheRock ROCm 10.2.0), one model at a time. Only one inference stack can hold the GPU, and that is now enforced by systemd rather than by convention: the Quadlet carries `Conflicts=llamacpp-server.service` and `Conflicts=vllm-server.service`, so starting either one stops Lemonade and vice versa. The role also stops them at deploy time and waits for GTT to drain, because `Conflicts=` releases the unit but the driver frees GTT only when the process exits.
 
 ### Why this is faster than the equivalent profiles
 

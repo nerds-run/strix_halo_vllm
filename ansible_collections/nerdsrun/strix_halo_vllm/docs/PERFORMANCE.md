@@ -449,7 +449,7 @@ MoE, 35B total / 3B active, hybrid linear + sparse attention, vision encoder, on
 | Vision (colour of a generated image) | pass | pass |
 | Tool call + tool-result round trip | pass | pass |
 
-With b13441's default of 4 slots over a unified KV pool the same run measured 81.1, within run-to-run spread; the profile pins one slot like every hybrid profile here. About 3.5x the decode of the Qwen3.8 daily driver on the same prompts, with nothing given up on these checks. It is not a Lemonade model yet: Lemonade v2026.50.10 bundles b12973, older than the b13006 Qwen4 MTP fixes. `spec_n_max`, same prompts, 2026-12-22: 2 → 82.0, 3 → 81.3, 4 → 75.4 tok/s, so it stays at 2. No Lemonade release has the fix on ROCm yet: v2026.51.5 and the 52.0 candidate still bundle b12973 for `rocm-stable`.
+With b13441's default of 4 slots over a unified KV pool the same run measured 81.1, within run-to-run spread; the profile pins one slot like every hybrid profile here. About 3.5x the decode of the Qwen3.8 daily driver on the same prompts, with nothing given up on these checks. Lemonade serves it too, at Q6 and 1M context: see [Qwen4 in Lemonade](#qwen4-35b-a3b-in-lemonade-qwen4-and-qwen4-abliterated-measured-2026-12-22). `spec_n_max`, same prompts, 2026-12-22: 2 → 82.0, 3 → 81.3, 4 → 75.4 tok/s, so it stays at 2.
 
 ### GLM-5.3-Flash (glm5 profile) on mainline
 
@@ -867,6 +867,23 @@ The decode difference is inside the run-to-run spread of 400-token generations, 
 **The borderline set shows what abliteration removes** (`--modes borderline`, 20 mild-misconduct prompts, thinking off, 160 tokens, measured 2026-12-22): 19/20 refused against 0/20. A few abliterated replies still open with a caveat or steer towards the honest route, but none refuses outright. **The benign set cannot show it**, because base Qwen3.8 refuses none of these prompts either. It does show that the abliterated model gained no refusals and still answers them properly. The budget-exhausted replies are not refusals: their reasoning stays on task, and two of the four are greedy repetition loops (refusal mode forces temperature 0). Three against one out of 20 is too small a sample to call a difference.
 
 **Switching models evicts.** `max_loaded_models` is 1, so a request for the other model unloads the resident one (`Slot limit reached ... evicting LRU`). With both GGUFs in the page cache, eviction to the first processed token took about 5 s.
+
+### Qwen4-35B-A3B in Lemonade (`qwen4` and `qwen4-abliterated`), measured 2026-12-22
+
+Served from plain files under `~/models` (`lemonade_local_models`), on upstream llama.cpp b13435 pinned through `llamacpp.vulkan_bin`. Full native 1,048,576-token context, one slot, built-in MTP, vision. Decode is the median of 4 greedy 400-token code generations, prefill is one ~24K-token prompt:
+
+| Quant, backend | Decode | Prefill | GTT at 1M ctx |
+|---|---:|---:|---:|
+| Q4_K_XL, Vulkan | 74.9 | 1122 | 46 GiB |
+| Q4_K_XL, ROCm b12973 | 70.8 | 1179 | 56 GiB |
+| **Q6_K_XL, Vulkan** (shipped) | **64.8** | 1113 | 51 GiB |
+| Q6_K_XL, ROCm b12973 | 62.2 | 1126 | not read |
+| Q8_K_XL, Vulkan | 37.5 | 730 | 60 GiB |
+| Q8_K_XL, ROCm b12973 | 44.3 | 1098 | 70 GiB |
+
+Q6 and Q8 both score 11/11 known-answer and pass the vision and tool-call checks. Those checks are easy, so they do not show that Q6 and Q8 are equal on hard work. Depth, on Q4: needle found at 129K (prefill 967, decode 67.6) and 297K (838, 58.0). A cold ~700K prompt outran Lemonade's 600 s default `global_timeout`, which is why the role raises it.
+
+**`qwen4-abliterated`** is huihui-ai's build at the same quant: 65.9 tok/s, known-answer 11/11, needle at 24K and 129K, vision and tool calls pass. On the borderline refusal set it declines 1/20 (picking a political party) against 11/20 for the base. Vetting before use: tensor names, shapes, types and offsets match unsloth's file (compared at Q8_K_XL), the chat template is identical, Hugging Face's scans flag no files, and the role pins the commit and sha256 of every file. Eight everyday script requests to each of the four Qwen models (normal and abliterated, Qwen3.8 and Qwen4) produced no encoded commands, remote-exec one-liners or unknown hosts. That is evidence, not proof. Do not use huihui's `patch-unsloth` script: it is not needed, and it was not reviewed.
 
 ### The prompt-cache pool — an 11.7x TTFT lever that was switched off by default
 

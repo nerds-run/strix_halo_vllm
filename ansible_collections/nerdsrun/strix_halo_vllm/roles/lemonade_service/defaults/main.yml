@@ -124,8 +124,12 @@ lemonade_extra_models_mount: "/models"
 # broken telemetry (ttft=0, tps=0). See docs/PERFORMANCE.md for the numbers.
 # Re-add 'ds4:rocm' here and the IQ2XXS model below if upstream gates
 # --ssd-streaming on available GTT.
+# llamacpp:vulkan serves the Qwen4 models (lemonade_local_models): it takes the
+# pinned upstream build from llamacpp.vulkan_bin below, uses ~10 GiB less GTT
+# than ROCm at 1M context and decodes slightly faster.
 lemonade_backends:
   - llamacpp:rocm
+  - llamacpp:vulkan
 
 # Applied with `lemonade config set k=v`, then the service is restarted —
 # model filtering is evaluated at startup, so a config change is invisible
@@ -152,6 +156,12 @@ lemonade_config:
   # days / 100 MB. Independent of telemetry.enabled, which is the OTLP trace
   # export and needs a collector. The web Monitor page needs neither.
   telemetry.usage_log.enabled: true
+  # An upstream ggml-org/llama.cpp release tag. Lemonade's own pin (b12973)
+  # predates the Qwen4 MTP fixes in b13006.
+  llamacpp.vulkan_bin: b13435
+  # Seconds before Lemonade gives up on a backend request. The 600 default
+  # cut off a cold ~700K-token prompt, which needs around 15 minutes.
+  global_timeout: 3600
   extra_models_dir: "{{ lemonade_extra_models_mount if lemonade_extra_models_host_dir | length > 0 else '' }}"
 
 # Models Lemonade downloads itself. Names must match `lemonade list` exactly.
@@ -208,6 +218,65 @@ lemonade_user_models:
     labels: [chat, reasoning, vision, tool-calling, mtp]
     alias: qwen38-abliterated
     slot_options: true
+
+# Models kept as plain files under lemonade_extra_models_host_dir, one flat
+# directory each. Lemonade finds them through extra_models_dir, names them after
+# the directory, picks up an mmproj file beside the weights (vision) and turns
+# MTP on when the GGUF carries the head.
+#
+#   name          the directory, and the model name in Lemonade
+#   files         dest, url and sha256 of each file. Pin a commit in the url.
+#                 Optional clone: a path under the models directory to copy
+#                 (reflink) when it exists, instead of downloading.
+#   ctx_size, llamacpp_backend, llamacpp_args   saved as recipe options
+#   alias         friendly name (optional)
+#
+# Qwen4-35B-A3B measured in Lemonade at 1M ctx, one slot, 2026-12-22 (decode /
+# prefill at 24K / GTT):
+#   Q4 Vulkan 74.9 / 1122 / 46 GiB    Q4 ROCm 70.8 / 1179 / 56 GiB
+#   Q6 Vulkan 64.8 / 1113 / 51 GiB    Q6 ROCm 62.2 / 1126
+#   Q8 Vulkan 37.5 /  730 / 60 GiB    Q8 ROCm 44.3 / 1098 / 70 GiB
+# --mmproj, --ctx-size and --model are managed by Lemonade and rejected in args.
+lemonade_qwen4_args: >-
+  --spec-type draft-mtp --spec-draft-n-max 2 --parallel 1
+  --load-mode mmap --lazy-mode on -b 4096 -ub 2048 -fa on
+  --cache-type-k q8_0 --cache-type-v q8_0
+  --cache-ram 24576 --ctx-checkpoints 8
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+lemonade_local_models:
+  - name: Qwen4-35B-A3B-UD-Q6_K_XL
+    alias: qwen4
+    ctx_size: 1048576
+    llamacpp_backend: vulkan
+    llamacpp_args: "{{ lemonade_qwen4_args }}"
+    files:
+      - dest: Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
+        sha256: 106ea147064cf7844dd3c078c294542cdf71280bb71cd9fed33a3cfebbf41f33
+      - dest: Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf"
+        sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+      - dest: mmproj-F16.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-F16.gguf"
+        sha256: "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+  # Vetted 2026-12-22: tensor layout and chat template identical to unsloth's,
+  # shard 2 byte-identical (hence the clone), hashes pinned to the scanned files.
+  - name: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL
+    alias: qwen4-abliterated
+    ctx_size: 1048576
+    llamacpp_backend: vulkan
+    llamacpp_args: "{{ lemonade_qwen4_args }}"
+    files:
+      - dest: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL-00001-of-00002.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
+        sha256: 4b6db01c89718638e0f15c9d29041f61df25b072405acd23d560cd092f6b2eef
+      - dest: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL-00002-of-00002.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf"
+        sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+        clone: Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      - dest: mmproj-BF16.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/mmproj-BF16.gguf"
+        sha256: db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e
 
 # Every other GPU consumer in this collection. All are user-scoped Quadlet
 # units with no Conflicts= between them, so nothing stops two from claiming

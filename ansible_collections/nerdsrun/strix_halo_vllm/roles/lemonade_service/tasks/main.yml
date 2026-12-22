@@ -294,6 +294,54 @@
 # ------------------------------------------------------------------
 # 8. Download models
 # ------------------------------------------------------------------
+- name: Create the local model directories
+  ansible.builtin.file:
+    path: "{{ lemonade_service_extra_dir }}/{{ item.name }}"
+    state: directory
+    mode: "0755"
+  become: false
+  loop: "{{ lemonade_local_models }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
+- name: Clone local model files that already exist under another name
+  ansible.builtin.command:
+    argv:
+      - cp
+      - --reflink=auto
+      - "{{ lemonade_service_extra_dir }}/{{ item.1.clone }}"
+      - "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
+    creates: "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
+    removes: "{{ lemonade_service_extra_dir }}/{{ item.1.clone }}"
+  become: false
+  loop: "{{ lemonade_local_models | subelements('files') | selectattr('1.clone', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.1.dest }}"
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
+# force: false downloads only when the file is absent, so a converge does not
+# re-hash 100+ GB. The checksum is verified before the file reaches its path.
+- name: Download local model files
+  ansible.builtin.get_url:
+    url: "{{ item.1.url }}"
+    dest: "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
+    checksum: "sha256:{{ item.1.sha256 }}"
+    force: false
+    mode: "0644"
+    timeout: 120
+  become: false
+  loop: "{{ lemonade_local_models | subelements('files') }}"
+  loop_control:
+    label: "{{ item.1.dest }}"
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
 - name: List already-downloaded models
   ansible.builtin.command:
     cmd: >-
@@ -397,6 +445,8 @@
   loop: >-
     {{ lemonade_aliases | dict2items
        + (lemonade_user_models | selectattr('alias', 'defined')
+          | items2dict(key_name='alias', value_name='name') | dict2items)
+       + (lemonade_local_models | selectattr('alias', 'defined')
           | items2dict(key_name='alias', value_name='name') | dict2items) }}
   register: lemonade_service_alias
   changed_when: true
@@ -517,6 +567,55 @@
   tags:
     - lemonade
     - lemonade_slots
+
+- name: "Read the saved options of the local models"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ item.name }}/options"
+    method: GET
+    headers: "{{ lemonade_slot_auth_headers }}"
+    status_code: 200
+  become: false
+  loop: "{{ lemonade_local_models }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: lemonade_service_local_opts
+  # The directory watcher needs a moment to list a model that was just added.
+  until: lemonade_service_local_opts.status == 200
+  retries: 12
+  delay: 5
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
+- name: "Persist the options of the local models"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ item.item.name }}/options"
+    method: POST
+    headers: "{{ lemonade_slot_auth_headers }}"
+    body_format: json
+    body: "{{ lemonade_service_local_want }}"
+    status_code: [200, 201]
+  become: false
+  loop: "{{ lemonade_service_local_opts.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name | default('') }}"
+  vars:
+    lemonade_service_local_want:
+      ctx_size: "{{ item.item.ctx_size | int }}"
+      llamacpp_backend: "{{ item.item.llamacpp_backend }}"
+      llamacpp_args: "{{ item.item.llamacpp_args | trim }}"
+      merge_args: true
+  changed_when: true
+  when:
+    - lemonade_enabled | bool
+    - item.json is defined
+    - >-
+      (item.json.saved.ctx_size | default(0) | int) != (item.item.ctx_size | int)
+      or (item.json.saved.llamacpp_backend | default('')) != item.item.llamacpp_backend
+      or (item.json.saved.llamacpp_args | default('') | trim) != (item.item.llamacpp_args | trim)
+      or not (item.json.saved.merge_args | default(false) | bool)
+  tags:
+    - lemonade
 
 # ------------------------------------------------------------------
 # 9. Firewall
