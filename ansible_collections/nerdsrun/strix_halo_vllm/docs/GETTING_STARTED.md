@@ -186,10 +186,11 @@ mise run deploy:llamacpp:coder-next # Qwen3-Coder-Next-80B-A3B (42.7 tok/s, ~85 
 mise run deploy:llamacpp:minimax  # MiniMax-M2.7 229B/10B (28.1 tok/s, ~108 GB — tightest fit)
 mise run deploy:llamacpp:qwen38   # Qwen3.8-27B dense VLM (12.3 tok/s, vision + 262K ctx)
 
-# --- llama.cpp (ROCm/HIP backend — these profiles override the image) ---
+mise run deploy:llamacpp:deepseek-v4 # DeepSeek-V4-Flash-0731 284B (21.7 tok/s, full 1M ctx)
+mise run deploy:llamacpp:glm5     # GLM-5.3-Flash 320B (32.2 tok/s with built-in MTP, ctx 32768)
+
+# --- llama.cpp (ROCm/HIP backend — this profile overrides the image) ---
 mise run deploy:llamacpp:qwen38-fp4  # Qwen3.8-27B ROCmFP4 + MTP (29.1 tok/s on code, no vision)
-mise run deploy:llamacpp:deepseek-v4 # DeepSeek-V4-Flash-0731 284B (17.1 tok/s, full 1M ctx)
-mise run deploy:llamacpp:glm5        # GLM-5.3-Flash 320B (20.2 tok/s, ctx 32768, mainline llama.cpp on Vulkan)
 
 # --- Lemonade Server (multi-model router, ROCm, port 13305) ---
 mise run deploy:lemonade          # Qwen3.8-27B (18.5-27 tok/s, vision + MTP) and deepseek-v4 (17.1),
@@ -291,8 +292,8 @@ mise run deploy:llamacpp:coder-next  # Qwen3-Coder-Next 80B
 mise run deploy:llamacpp:minimax     # MiniMax-M2.7 229B
 mise run deploy:llamacpp:qwen38      # Qwen3.8-27B (vision, 262K ctx)
 mise run deploy:llamacpp:qwen38-fp4  # Qwen3.8-27B fast (ROCm, no vision)
-mise run deploy:llamacpp:deepseek-v4 # DeepSeek-V4-Flash 284B (ROCm, 1M ctx)
-mise run deploy:llamacpp:glm5        # GLM-5.3-Flash 320B (ROCm, source-built, experimental)
+mise run deploy:llamacpp:deepseek-v4 # DeepSeek-V4-Flash 284B (1M ctx)
+mise run deploy:llamacpp:glm5        # GLM-5.3-Flash 320B (built-in MTP)
 
 # Only one profile serves at a time — they share the llamacpp-server unit and
 # port 8080, so deploying one replaces whatever was running. On a 128 GB box

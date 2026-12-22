@@ -145,7 +145,7 @@ description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmF
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38-fp4"
 
 [tasks."deploy:llamacpp:deepseek-v4"]
-description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, ROCm/HIP + DSpark)"
+description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=deepseek-v4"
 
 [tasks."deploy:llamacpp:nemotron"]
@@ -169,7 +169,7 @@ description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agen
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
 [tasks."deploy:llamacpp:glm5"]
-description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, ~109GB)"
+description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, built-in MTP, ~109GB)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=glm5"
 
 [tasks."lemonade:validate"]

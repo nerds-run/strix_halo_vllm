@@ -401,9 +401,8 @@ ansible -i inventory all -m shell -a 'free -h | head -2'
 |---|---|---|
 | `vulkan-radv` (default) | 13441 | has `--reasoning-preserve`, `--load-mode`, `--lazy-mode`; **rejects `--no-mmap` and `-dio`** |
 | `rocm-7.2.4-rocmfpx` (`qwen38-fp4`) | 211 | **rejects `--reasoning-preserve` and `--load-mode`** — cut from a much older base |
-| `rocm-7.2.4` (`deepseek-v4`) | 10217 | mainline; **rejects `--load-mode`** |
 
-A flag that works on one profile can hard-fail another into a systemd restart loop. Note also that build numbers do **not** order across images — 10217 is mainline and 211 is a fork, so neither is "newer".
+A flag that works on one profile can hard-fail another into a systemd restart loop. Note also that build numbers do **not** order across images — 211 is a fork, so it is not "older" than a mainline number.
 
 **`--no-mmap` / `-dio` vs `--load-mode`.** Upstream b10875 (ggml-org/llama.cpp#28334) removed `--no-mmap` and `-dio` outright and replaced them with `-lm/--load-mode none|mmap|mlock|dio|auto`. A build past it exits `invalid argument: --no-mmap`; a build before it exits `invalid argument: --load-mode`. The template therefore renders whichever one the profile's image takes: `legacy_mmap_flags: true` on a profile (or `llamacpp_legacy_mmap_flags` globally) means "this image predates b10875". If you repoint a profile at a different image, set or clear that key with it, and move any `-dio` in its `extra_args` to `load_mode: dio`.
 
@@ -437,7 +436,7 @@ Re-run `mise run deploy:llamacpp` to reinstall/re-enable the unit idempotently.
 
 ## ROCm profile dies at load: "Memory critical error ... Reason: Memory in use"
 
-Applies to the ROCm/HIP profiles (`qwen38-fp4`, `deepseek-v4`). Symptom:
+Applies to the ROCm/HIP profile (`qwen38-fp4`; `deepseek-v4` too, before it moved to Vulkan). Symptom:
 
 ```
 Memory critical error by agent node-0 (Agent handle: 0x...) on address 0x... Reason: Memory in use.
@@ -472,8 +471,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total
 
 If `used` is near zero while a multi-GB model is loaded, the weights are not on the GPU. Three known causes:
 
-1. **`GGML_HIP_ENABLE_UNIFIED_MEMORY=1` on a large model.** Managed allocations never enter GTT and migrate on demand. Correct for `qwen38-fp4` (~14 GB); measured catastrophic for `deepseek-v4` (~97 GB) — GTT sat at **0 of 124 GiB** and decode fell to ~3.4 tok/s. It is a per-profile setting; do not promote it to a global.
-2. **llama.cpp autofit.** `-fit` reads `MemAvailable`, which is at its lowest immediately after unloading the previous model — i.e. exactly during a profile switch. It then silently places tensors on CPU. Pass `-fit off` on the large ROCm profiles.
+1. **`GGML_HIP_ENABLE_UNIFIED_MEMORY=1` on a large model.** Managed allocations never enter GTT and migrate on demand. Correct for `qwen38-fp4` (~14 GB); measured catastrophic for `deepseek-v4` (~97 GB) when it ran on ROCm — GTT sat at **0 of 124 GiB** and decode fell to ~3.4 tok/s. It is a per-profile setting; do not promote it to a global.
+2. **llama.cpp autofit.** `-fit` reads `MemAvailable`, which is at its lowest immediately after unloading the previous model — i.e. exactly during a profile switch. It then silently places tensors on CPU. Pass `-fit off` on the large profiles.
 3. **`n_parallel` left on auto.** It picked 4 slots on a 128 GB box, reserving KV for four full-context slots, pinning 120 of 125 GB and collapsing `buff/cache` to ~1 GB. Pin `parallel_slots: 1` for anything large.
 
 **Always wait for GTT release between profile switches.** The driver frees buffers *after* the process exits, so poll rather than sleep:

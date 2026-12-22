@@ -146,6 +146,12 @@ lemonade_backends:
 lemonade_config:
   enable_dgpu_gtt: true
   llamacpp.backend: rocm
+  # One JSON line per request (model, token counts, TTFT, tok/s, client IP) in
+  # <config dir>/usage/ on the lemonade-config volume. Upstream's defaults keep
+  # prompts and replies OUT of it (usage_log.content: none) and cap it at 90
+  # days / 100 MB. Independent of telemetry.enabled, which is the OTLP trace
+  # export and needs a collector. The web Monitor page needs neither.
+  telemetry.usage_log.enabled: true
   extra_models_dir: "{{ lemonade_extra_models_mount if lemonade_extra_models_host_dir | length > 0 else '' }}"
 
 # Models Lemonade downloads itself. Names must match `lemonade list` exactly.

@@ -162,20 +162,17 @@
             fail_msg: "minimax profile is missing MiniMax-M2.7 required launch params"
 
         # The Vulkan-targeted `deepseek` profile was REMOVED, not re-gated.
-        # It only ever existed to hold the model against an image that cannot
-        # load `deepseek4`; `deepseek-v4` on ROCm supersedes it entirely, and
-        # a permanently-gated profile is an invitation to ungate it. Its
-        # weights (118 GB) were deleted, so reintroducing the name would mean
-        # a re-download of a model that is already served better.
+        # `deepseek-v4` supersedes it entirely, and has itself run on Vulkan
+        # since b13441. Its weights (118 GB) were deleted, so reintroducing
+        # the name would mean re-downloading a model already served better.
         - name: "Assert the Vulkan deepseek profile stays removed"
           ansible.builtin.assert:
             that:
               - "'deepseek' not in llamacpp_model_profiles"
               - "'deepseek-v4' in llamacpp_model_profiles"
             fail_msg: >-
-              The bare `deepseek` profile is back. It targets the Vulkan image,
-              where the deepseek4 arch has no implementation, and its 118 GB of
-              weights were deleted. Use `deepseek-v4` (ROCm) instead.
+              The bare `deepseek` profile is back, and its 118 GB of weights
+              were deleted. Use `deepseek-v4` instead.
 
         # deepseek was ungated on 2026-08-13 after it was verified to run.
         # The guard mechanism stays in the role for future use; no profile
@@ -264,7 +261,7 @@
           ansible.builtin.assert:
             that:
               - "llamacpp_model_profiles['qwen38-fp4'].env.GGML_HIP_ENABLE_UNIFIED_MEMORY is defined"
-              - "llamacpp_model_profiles['deepseek-v4'].env.GGML_HIP_ENABLE_UNIFIED_MEMORY is not defined"
+              - "(llamacpp_model_profiles['deepseek-v4'].env | default({})).GGML_HIP_ENABLE_UNIFIED_MEMORY is not defined"
             fail_msg: >-
               GGML_HIP_ENABLE_UNIFIED_MEMORY is per-profile, not global. It is
               correct for qwen38-fp4 (~14GB) and measured harmful for
@@ -282,6 +279,28 @@
               MemAvailable, which is lowest right after unloading the previous
               model, and silently placed the whole 97GB on CPU (3.4 tok/s).
               n_parallel auto picked 4 slots and pinned 120 of 125 GB.
+
+        - name: "Assert deepseek-v4 and glm5 follow the default Vulkan image"
+          ansible.builtin.assert:
+            that:
+              - "llamacpp_model_profiles[item].image is not defined"
+              - "llamacpp_model_profiles[item].legacy_mmap_flags is not defined"
+              - "'ROCm0' not in (llamacpp_model_profiles[item].extra_args | join(' '))"
+            fail_msg: >-
+              {{ item }} runs on the default Vulkan image. A leftover ROCm pin,
+              legacy load flag or -dev ROCm0 stops the server from starting.
+          loop:
+            - deepseek-v4
+            - glm5
+
+        - name: "Assert glm5 uses its built-in MTP head"
+          ansible.builtin.assert:
+            that:
+              - "llamacpp_model_profiles.glm5.spec_type == 'draft-mtp'"
+              - "llamacpp_model_profiles.glm5.draft_file is not defined"
+            fail_msg: >-
+              glm5 gets 32 tok/s from its built-in MTP head against 20 without.
+              A draft_file would load the ~103 GB trunk a second time.
 
         - name: "Assert deepseek-v4 ships no speculative drafter"
           ansible.builtin.assert:

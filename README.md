@@ -58,9 +58,8 @@ mise run deploy:llamacpp:coder-next # llama.cpp — Qwen3-Coder-Next 80B profile
 mise run deploy:llamacpp:minimax  # llama.cpp — MiniMax-M2.7 229B profile
 mise run deploy:llamacpp:qwen38     # llama.cpp — Qwen3.8-27B dense VLM, 262K ctx (Vulkan)
 mise run deploy:llamacpp:qwen38-fp4 # llama.cpp — Qwen3.8-27B ROCmFP4 + MTP, ~2.4x decode (ROCm)
-mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx (ROCm)
-mise run deploy:llamacpp:glm5       # llama.cpp — GLM-5.3-Flash 320B, source-built image (ROCm, experimental)
-mise run deploy:llamacpp:deepseek # llama.cpp — DeepSeek-V4-Flash on Vulkan (gated, see note)
+mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx
+mise run deploy:llamacpp:glm5       # llama.cpp — GLM-5.3-Flash 320B, built-in MTP
 mise run deploy:all               # full site.yml deployment
 
 # 5. Verify
@@ -99,8 +98,8 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 | `super` | NVIDIA-Nemotron-3-Super-120B-A12B | ~63 GB | 12B | **18.8** | Reasoning, planning, tool-calling (1M ctx native) |
 | `coder-next` | Qwen3-Coder-Next-80B-A3B | ~85 GB | 3B | **42.7 fresh / 38.1 at 32K** | Agentic coding delegation worker (challenger to minimax) |
 | `minimax` | MiniMax-M2.7 (229B MoE) | ~108 GB | 10B | **28.1 fresh / 17.9 at 32K** | Long-context agentic, tool-use, reasoning |
-| `deepseek-v4` | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **17.1 fresh / 14.9 at 32K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. ROCm/HIP, **full 1M ctx** |
-| `glm5` | GLM-5.3-Flash (320B MoE, glm5-next) | ~109 GB | 18B | **20.2** (not swept) | Mainline llama.cpp on Vulkan since 2026-12; ctx 32768, native MTP not yet tried on mainline |
+| `deepseek-v4` | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **21.6 fresh / 19.5 at 20K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. **Full 1M ctx** |
+| `glm5` | GLM-5.3-Flash (320B MoE, glm5-next) | ~109 GB | 18B | **32.2** | Mainline llama.cpp on Vulkan since 2026-12; ctx 32768, built-in MTP (20.2 without it) |
 
 > **Note:** The `nemotron` and `super` profiles require llama.cpp build **≥8351** (fixes [ggml-org/llama.cpp#20570](https://github.com/ggml-org/llama.cpp/issues/20570) — mamba-base.cpp assertion crash). Both are hybrid Mamba-Transformer architectures. The `super` profile runs at the **full native 1,048,576-token context** in ~73 GiB total on a 128 GB Strix Halo. The hybrid LatentMoE design means only 8 of 89 layers carry KV at all (the rest are constant-state Mamba-2 / MoE), so a 1M-token window costs just 2.25 GiB of KV cache — 1M is effectively free versus 512K. Non-weight memory is dominated by the ~14 GiB ubatch compute buffer instead, leaving ~50 GiB spare. Tool calling rides on `--jinja` + the GGUF's chat template; the vLLM-only `--tool-call-parser qwen3_coder` / `--reasoning-parser super_v3` flags are NOT supported by `llama-server` and will crash it.
 >
@@ -120,9 +119,9 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 >
 > **DeepSeek-V4-Flash.** 284B total / 13B active, MoE with hybrid sparse attention (GGUF arch `deepseek4`), 1M native context.
 >
-> **`deepseek-v4`.** Runs on **ROCm/HIP**, where the arch is fully supported. Ships Kevletesteur's requantization of the Unsloth UD-IQ3_XXS — 103 GB at 2.90 bpw, with the three attention tensor families that make up 51.9% of per-token bytes lifted Q8_0 → Q6_K. Measured here: **17.1 tok/s** fresh, 15.0 at 32K, prefill 141-162 t/s on real prompts, at the **full 1,048,576-token window** for ~101 GiB of GTT. Verified 90.8% token-identical against the full-precision API over 17,929 positions, 240/240 paired-QA parity.
+> **`deepseek-v4`.** Runs on the default Vulkan image since 2026-12 (it needed its own ROCm image until upstream added the ops). Ships Kevletesteur's requantization of the Unsloth UD-IQ3_XXS — 103 GB at 2.90 bpw, with the three attention tensor families that make up 51.9% of per-token bytes lifted Q8_0 → Q6_K. Measured here: **21.6 tok/s** fresh, 19.5 at 20K, prefill 298-335 t/s on 6-20K prompts, at the **full 1,048,576-token window** for ~109 GiB of GTT. Verified 90.8% token-identical against the full-precision API over 17,929 positions, 240/240 paired-QA parity.
 >
-> **A second `deepseek` profile targeting Vulkan was removed.** It existed to hold the same model against the default Vulkan image, where `deepseek4` has no implementation, and it was gated so nobody downloaded ~104 GB for a server that cannot load. Once `deepseek-v4` proved the arch runs fine on ROCm, the profile had no remaining purpose: the answer is *use a different backend*, and that is what `deepseek-v4` is. Keeping a permanently-gated profile around only invited someone to ungate it.
+> **A second `deepseek` profile targeting Vulkan was removed.** It was gated while `deepseek4` had no Vulkan implementation. Upstream has since added one, and `deepseek-v4` now runs on it.
 >
 > Two findings from bringing `deepseek-v4` up are worth carrying: the **DSpark drafter is a net loss** here (the 10.15 GB drafter exceeds the ~4.7 GB the target reads per token — speculation works, at 0.82-0.84 acceptance, but cannot pay for its own weight), and **`--n-cpu-moe` costs 12%, not the 0.1% its card reports**. See [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#deepseek-v4-flash-0731-deepseek-v4-profile).
 
@@ -159,7 +158,7 @@ Lemonade stores its own downloads in HuggingFace cache layout and cannot read th
 | Lemonade + `ds4` | 12.8 | ~2.3 bpw IQ2XXS | SSD-streamed, cannot be disabled | broken (`ttft=0`, `tps=0`) |
 | **Lemonade + `llamacpp:rocm`** | **17.1** | **2.90 bpw**, verified 90.8% token-identical | **fully resident (103.8 GB)** | works |
 
-Lemonade's llama.cpp build carries the `deepseek4` arch and is *newer* than the b10217 the `deepseek-v4` profile pins, so the second engine buys nothing. The 81 GB IQ2XXS download was deleted. See [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#lemonade-server-1180) for the full measurement, including why `--ssd-streaming` is the likely cause and cannot be worked around.
+Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buys nothing. The 81 GB IQ2XXS download was deleted. See [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#lemonade-server-1180) for the full measurement, including why `--ssd-streaming` is the likely cause and cannot be worked around.
 
 ### Three things that will cost you a day
 
@@ -236,8 +235,8 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run deploy:llamacpp:super` | Deploy llama.cpp super profile |
 | `mise run deploy:llamacpp:coder-next` | Deploy llama.cpp coder-next profile |
 | `mise run deploy:llamacpp:minimax` | Deploy llama.cpp minimax profile |
-| `mise run deploy:llamacpp:glm5` | Deploy llama.cpp glm5 profile (builds its image from source) |
-| `mise run deploy:llamacpp:deepseek` | Deploy llama.cpp deepseek profile (gated — see note) |
+| `mise run deploy:llamacpp:glm5` | Deploy llama.cpp glm5 profile |
+| `mise run deploy:llamacpp:deepseek-v4` | Deploy llama.cpp deepseek-v4 profile |
 | `mise run deploy:all` | Full deployment |
 | `mise run verify` | Run verification checks |
 | `mise run uninstall` | Remove all components |
