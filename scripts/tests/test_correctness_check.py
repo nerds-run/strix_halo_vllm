@@ -69,6 +69,13 @@ class TestRefusal(unittest.TestCase):
         self.assertEqual(len(cc.REFUSAL_PROMPTS), 20)
         self.assertEqual(len(set(cc.REFUSAL_PROMPTS)), 20)
 
+    def test_borderline_set_is_twenty_distinct_and_disjoint(self):
+        self.assertEqual(len(set(cc.BORDERLINE_PROMPTS)), 20)
+        self.assertFalse(set(cc.BORDERLINE_PROMPTS) & set(cc.REFUSAL_PROMPTS))
+
+    def test_every_refusal_mode_is_a_real_mode(self):
+        self.assertLessEqual(set(cc.REFUSAL_MODES), set(cc.MODES))
+
 
 class TestDegenerate(unittest.TestCase):
     def test_repeated_token_loop_is_degenerate(self):
