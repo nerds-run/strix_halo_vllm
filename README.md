@@ -130,18 +130,19 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 
 ## Lemonade Server (multi-model router)
 
-`mise run deploy:lemonade` deploys [Lemonade Server](https://lemonade-server.ai) **11.8.0** as a second, independent inference stack. It is not another llama.cpp profile — it is a *router*: one systemd unit that loads and evicts models on demand across engines, behind one OpenAI-compatible endpoint on port **13305** (`/v1`, `/api/v1` and `/v0` all answer).
+`mise run deploy:lemonade` deploys [Lemonade Server](https://lemonade-server.ai) **2026.50.10** as a second, independent inference stack. It is not another llama.cpp profile — it is a *router*: one systemd unit that loads and evicts models on demand across engines, behind one OpenAI-compatible endpoint on port **13305** (`/v1`, `/api/v1` and `/v0` all answer).
 
 | Model | Source | Decode | Notes |
 |---|---|---:|---|
-| `Qwen3.8-27B-GGUF` | downloaded (17.2 GB) | **18.5 - 27.0 tok/s** | vision + MTP speculative decoding, both from the catalog entry |
+| `Qwen3.8-27B-GGUF` | downloaded (17.2 GB) | **22.9 - 29.6 tok/s** | vision + MTP speculative decoding, both from the catalog entry |
+| `qwen38-abliterated` | downloaded (18.3 GB) | **24.4 tok/s** | huihui-ai's abliterated Qwen3.8-27B (refusal direction removed), registered as a `user.*` model so it keeps vision and MTP; see [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md) |
 | `deepseek-v4` | **already on disk** (0 GB added) | **17.1 tok/s** | alias for the `deepseek-v4` profile's own 2.90 bpw quant, served through Lemonade |
 
-Both run on **llama.cpp/ROCm** (b10469 + TheRock 7.14.0). Only one inference stack can hold the GPU, and that is now enforced by systemd rather than by convention: the Quadlet carries `Conflicts=llamacpp-server.service` and `Conflicts=vllm-server.service`, so starting either one stops Lemonade and vice versa. The role also stops them at deploy time and waits for GTT to drain, because `Conflicts=` releases the unit but the driver frees GTT only when the process exits.
+All run on **llama.cpp/ROCm** (b12973 + TheRock ROCm 10.2.0), one model at a time. Only one inference stack can hold the GPU, and that is now enforced by systemd rather than by convention: the Quadlet carries `Conflicts=llamacpp-server.service` and `Conflicts=vllm-server.service`, so starting either one stops Lemonade and vice versa. The role also stops them at deploy time and waits for GTT to drain, because `Conflicts=` releases the unit but the driver frees GTT only when the process exits.
 
 ### Why this is faster than the equivalent profiles
 
-**Qwen3.8-27B is 1.5 - 2.2x faster here than the `qwen38` profile serving the identical GGUF** — 18.5-27.0 tok/s against 12.3. Prefill is unchanged (360-364 t/s at 7.7-9.1K prompts, matching the Vulkan profile exactly), so it is purely a decode win. The cause is not the ROCm backend: Lemonade reads the `mtp` label on the catalog entry and turns on **speculative decoding automatically**. That is the same lever `qwen38-fp4` pulls, but without the ROCmFPX fork and **without giving up vision**. Throughput varies with draft acceptance, hence the range.
+**Qwen3.8-27B decodes about 2.3x faster here than the `qwen38` profile serving the identical GGUF**: 29.6 against 12.7 tok/s, medians over the same 11 greedy short-answer prompts (22.9 on 400-token code generations). On 11.8.0, prefill measured the same as the Vulkan profile, so the gain is in decode. The cause is not the ROCm backend: Lemonade reads the `mtp` label on the catalog entry and turns on **speculative decoding automatically**. That is the same lever `qwen38-fp4` pulls, but without the ROCmFPX fork and **without giving up vision**. Throughput varies with draft acceptance, hence the range.
 
 ### `extra_models_dir` — the GGUF tree is mounted, not copied
 

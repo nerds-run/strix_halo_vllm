@@ -339,6 +339,38 @@
   tags:
     - lemonade
 
+# Registers and downloads in one call. argv, not a shell string: the
+# checkpoint names are passed through verbatim. Skipped when the name is
+# already downloaded, so a re-run does not re-check the registry for a newer
+# commit (which `pull` would otherwise do on every converge).
+- name: Register and download custom user models
+  ansible.builtin.command:
+    argv: >-
+      {{ ['podman', 'exec', lemonade_container_name, 'lemonade', 'pull', item.name,
+          '--recipe', item.recipe | default('llamacpp'),
+          '--checkpoint', 'main', item.checkpoint]
+         + (['--checkpoint', 'mmproj', (item.checkpoint.split(':') | first) ~ ':' ~ item.mmproj]
+            if item.mmproj is defined else [])
+         + (item.labels | default([]) | map('regex_replace', '^', '--label=') | list) }}
+  become: false
+  loop: "{{ lemonade_user_models }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: lemonade_service_user_pull
+  changed_when: true
+  when:
+    - lemonade_enabled | bool
+    # `lemonade list` prints user models WITHOUT the `user.` prefix, so a
+    # plain substring test on item.name never matches and every converge
+    # re-pulls. Anchored at both ends so a longer or shorter name cannot
+    # match; a name of 40+ characters fills its column and runs straight
+    # into the next one ("...GGUFYes"), hence the Yes/No alternatives.
+    - >-
+      (lemonade_service_downloaded.stdout | default(''))
+      is not search('(?m)^(user\.)?' ~ (item.name | regex_replace('^user\.', '') | regex_escape) ~ '(\s|Yes\s|No\s)')
+  tags:
+    - lemonade
+
 # The extra.* names are derived from the directory that holds the GGUF, so
 # they are long and carry the uploader's handle. Alias them to the profile
 # name the rest of this collection uses.
@@ -362,7 +394,10 @@
       podman exec {{ lemonade_container_name }}
       lemonade alias add {{ item.key }} {{ item.value }}
   become: false
-  loop: "{{ lemonade_aliases | dict2items }}"
+  loop: >-
+    {{ lemonade_aliases | dict2items
+       + (lemonade_user_models | selectattr('alias', 'defined')
+          | items2dict(key_name='alias', value_name='name') | dict2items) }}
   register: lemonade_service_alias
   changed_when: true
   when:
@@ -407,49 +442,47 @@
     - lemonade
     - lemonade_slots
 
+# The slot target plus every user model flagged slot_options (same geometry,
+# so the same ctx and cache sizing is correct for it).
+- name: "Choose the models that take the slot configuration"
+  ansible.builtin.set_fact:
+    lemonade_service_slot_models: >-
+      {{ ([lemonade_slot_target_model]
+          if lemonade_slot_target_model in (lemonade_models | default([])) else [])
+         + (lemonade_user_models | default([])
+            | selectattr('slot_options', 'defined') | selectattr('slot_options')
+            | map(attribute='name') | list) }}
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+    - lemonade_slots
+
 # Read first, so an unchanged deploy reports unchanged. Posting unconditionally
 # made every converge report changed, which destroys drift detection and any
 # idempotence check around this role.
 - name: "Read the currently saved recipe options"
   ansible.builtin.uri:
-    url: >-
-      http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ lemonade_slot_target_model }}/options
+    url: "http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ item }}/options"
     method: GET
     headers: "{{ lemonade_slot_auth_headers }}"
     status_code: [200, 404]
   become: false
+  loop: "{{ lemonade_service_slot_models | default([]) }}"
   register: lemonade_service_opts_before
   changed_when: false
   failed_when: false
-  when:
-    - lemonade_enabled | bool
-    - lemonade_slot_target_model in (lemonade_models | default([]))
+  when: lemonade_enabled | bool
   tags:
     - lemonade
     - lemonade_slots
 
-# Plain mapping access, deliberately. json_query would pull in
+# Plain mapping access in `vars`, deliberately. json_query would pull in
 # community.general plus jmespath, and the documented bootstrap installs
 # ansible-core and ansible.posix only — a clean install would fail on an
 # unavailable-filter error before it ever reached the API call.
-- name: "Extract the saved options for comparison"
-  ansible.builtin.set_fact:
-    lemonade_service_opts_saved: >-
-      {{ (lemonade_service_opts_before.json | default({}, true)).get('saved', {})
-         if (lemonade_service_opts_before.json is defined
-              and lemonade_service_opts_before.json is mapping)
-         else {} }}
-  when:
-    - lemonade_enabled | bool
-    - lemonade_slot_target_model in (lemonade_models | default([]))
-  tags:
-    - lemonade
-    - lemonade_slots
-
 - name: "Persist per-model recipe options"
   ansible.builtin.uri:
-    url: >-
-      http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ lemonade_slot_target_model }}/options
+    url: "http://127.0.0.1:{{ lemonade_port }}/api/v1/models/{{ item.item }}/options"
     method: POST
     headers: "{{ lemonade_slot_auth_headers }}"
     body_format: json
@@ -458,11 +491,18 @@
                'merge_args': true} }}"
     status_code: [200, 201]
   become: false
+  loop: "{{ lemonade_service_opts_before.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  vars:
+    lemonade_service_opts_saved: >-
+      {{ (item.json | default({}, true)).get('saved', {})
+         if (item.json is defined and item.json is mapping) else {} }}
   register: lemonade_service_opts
   changed_when: true
   when:
     - lemonade_enabled | bool
-    - lemonade_slot_target_model in (lemonade_models | default([]))
+    - item.item is defined
     # Only post when what is saved differs from what we want. All THREE
     # submitted fields are compared: skipping on ctx_size and llamacpp_args
     # alone would leave a model whose saved merge_args is false in a state

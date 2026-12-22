@@ -631,6 +631,31 @@
               Anything already under llamacpp_model_dir belongs in
               lemonade_required_models, which costs no disk.
 
+        # A user.* entry is the one way to add an off-catalog model WITH its
+        # vision projector and MTP. Lemonade rejects a name outside `user.`
+        # with a 400, and a `vision` label without an mmproj loads a model
+        # that silently ignores images.
+        - name: "Assert every custom user model is well formed"
+          ansible.builtin.assert:
+            that:
+              - item.name is match('user\.')
+              - item.checkpoint is search('^[^/:]+/[^/:]+:.+\.gguf$')
+              - "'vision' not in (item.labels | default([])) or item.mmproj is defined"
+              - item.alias is not defined or item.alias not in lemonade_aliases
+            fail_msg: "Malformed lemonade_user_models entry: {{ item.name }}"
+          loop: "{{ lemonade_user_models }}"
+
+        - name: "Assert the abliterated Qwen3.8 is offered with vision and MTP"
+          ansible.builtin.assert:
+            that:
+              - abliterated | length == 1
+              - "'mtp' in abliterated[0].labels"
+              - "'vision' in abliterated[0].labels"
+              - abliterated[0].alias == 'qwen38-abliterated'
+              - abliterated[0].slot_options | bool
+          vars:
+            abliterated: "{{ lemonade_user_models | selectattr('name', 'search', 'abliterated') | list }}"
+
         - name: "Assert DeepSeek is served from disk, not re-downloaded"
           ansible.builtin.assert:
             that:

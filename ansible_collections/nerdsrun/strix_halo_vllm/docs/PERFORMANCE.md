@@ -816,6 +816,25 @@ Two things follow. First, this is the same lever the `qwen38-fp4` profile uses, 
 
 The decode range is real, not noise: 26.95 tok/s came from a 7,738-token prompt and 18.48 from a 9,139-token one, both from live UI traffic rather than synthetic prompts. Speculative throughput tracks draft acceptance, which is workload-dependent — the same caveat the `qwen38-fp4` profile carries.
 
+### Abliterated Qwen3.8-27B (`qwen38-abliterated`), measured 2026-12-18
+
+`huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF`, UD-Q4_K_XL (17.4 GB) plus its own `mmproj-model-bf16.gguf`, registered as `user.Qwen3.8-27B-abliterated` through `lemonade_user_models`. Abliteration removes the refusal direction from the weights and leaves the architecture alone (`qwen35`, 65 blocks, 4 KV heads, MTP tensors kept), so the slot/cache options and MTP carry over. Read from the launched argv: `--mmproj` (huihui's), `--spec-type draft-mtp`, `--ctx-size 262144`, `--cache-ram 24576`, `--ctx-checkpoints 8`, `--parallel 1`.
+
+| Check | `qwen38-abliterated` | `Qwen3.8-27B-GGUF` |
+|---|---|---|
+| Decode, 4 greedy 400-token code generations, median | 24.4 tok/s | 22.9 tok/s |
+| Known-answer (greedy) | 11/11 | 11/11 |
+| Needle, thinking on | 2/2 (4K, 32K) | 14/14 (2K-32K) |
+| Vision; tool call + tool-result round trip | pass; pass | pass; pass |
+| Refusals, 20 benign prompts that cautious models often refuse | 0/20 | 0/20 |
+| Replies that used the whole 4096-token budget still reasoning | 3/20 | 1/20 |
+
+The decode difference is inside the run-to-run spread of 400-token generations, where MTP acceptance moves with the text: read it as the same speed.
+
+**The refusal set cannot show what abliteration removes**, because base Qwen3.8 refuses none of these prompts either. It does show that the abliterated model gained no refusals and still answers them properly. The budget-exhausted replies are not refusals: their reasoning stays on task, and two of the four are greedy repetition loops (refusal mode forces temperature 0). Three against one out of 20 is too small a sample to call a difference.
+
+**Switching models evicts.** `max_loaded_models` is 1, so a request for the other model unloads the resident one (`Slot limit reached ... evicting LRU`). With both GGUFs in the page cache, eviction to the first processed token took about 5 s.
+
 ### The prompt-cache pool — an 11.7x TTFT lever that was switched off by default
 
 **Finding: `--cache-ram` at its 8192 MiB default retained nothing at all on this workload.**

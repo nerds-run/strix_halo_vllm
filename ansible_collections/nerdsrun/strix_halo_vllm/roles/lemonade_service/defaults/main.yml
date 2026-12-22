@@ -172,6 +172,37 @@ lemonade_required_models:
 lemonade_aliases:
   deepseek-v4: Kevletesteur_DeepSeek-V4-Flash-0731-StrixHalo-Verified-GGUF
 
+# Custom user.* models: a Hugging Face checkpoint Lemonade registers into
+# user_models.json (in the lemonade-config volume, so it survives a container
+# recreate) and then downloads. This is how a model outside the catalog keeps
+# what the catalog entry gives: an `mmproj` sidecar for vision and the `mtp`
+# label for speculative decoding. An extra.* entry from ~/models has neither.
+# Sampling defaults are NOT set here: Lemonade applies them per GGUF
+# architecture (architecture_defaults.json, `qwen35` for these).
+#
+#   name          must start with `user.`
+#   checkpoint    `repo:file.gguf`, the main weights
+#   mmproj        a file in the same repo (optional)
+#   labels        `mtp` adds --spec-type draft-mtp; `vision` needs mmproj
+#   alias         a friendly name, bound like lemonade_aliases (optional)
+#   slot_options  true to apply the same slot/cache options as
+#                 lemonade_slot_target_model: only for the same geometry
+#
+# Registered only when absent from `lemonade list --downloaded`. To change an
+# entry's definition, delete the model first (`lemonade delete <name>`).
+#
+# Huihui-Qwen3.8-27B-abliterated: Qwen3.8-27B with the refusal direction
+# ablated (huihui-ai). Same qwen35 geometry as the base (65 blocks, 4 KV
+# heads) and it keeps the MTP (nextn) tensors, so slot options and MTP carry
+# over unchanged. 17.4 GB. Selecting it evicts the resident model.
+lemonade_user_models:
+  - name: user.Qwen3.8-27B-abliterated
+    checkpoint: "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf"
+    mmproj: "mmproj-model-bf16.gguf"
+    labels: [chat, reasoning, vision, tool-calling, mtp]
+    alias: qwen38-abliterated
+    slot_options: true
+
 # Every other GPU consumer in this collection. All are user-scoped Quadlet
 # units with no Conflicts= between them, so nothing stops two from claiming
 # the iGPU at once — the guard has to live in the play. vllm-server belongs
