@@ -541,6 +541,29 @@ Also: **never pair `draft-dspark` with `ngram-*` spec types** (destroys DSpark),
 
 ---
 
+## Host OS Updates (`host:update`, `host:release-upgrade`)
+
+Every reboot of this box stops at the LUKS passphrase prompt, so run either playbook when someone can reach the console.
+
+### The host stops answering partway through `host:update`
+
+Seen once, 2026-12-17, on the final F43 update: the play went UNREACHABLE during its post-checks. The journal showed systemd-logind failing with `Resource deadlock avoided`, then a forced reboot (`Ctrl-Alt-Del was pressed more than 7 times`), and the box then waited at the LUKS prompt. The GPU stack was not involved. Unlock it at the console and re-run `mise run host:update`: it finds nothing left to install and re-runs the post-checks.
+
+### Ansible fails on its first task after a release upgrade
+
+Two different errors, both caused by the new release's Python:
+
+- **`interpreter /usr/bin/python3.14 not found`**: facts gathered before the reboot still name the old release's interpreter. The playbook clears facts after the reboot. If a run failed here anyway, re-run it: once the host is on the target release it skips the download and reboot and goes straight to the re-converge.
+- **`module 'dataclasses' has no attribute '_is_type'`**: an ansible-core older than 2.22 against a Python 3.15 target (Fedora 45). No 2.21.x release fixes it. `mise run bootstrap` installs `ansible-core>=2.22`.
+
+### `dnf system-upgrade download` fails on a package with no successor
+
+F43 to F45: `gpgme2pp` requires `gpgme2`, which F45 drops. `--allowerasing` resolves it by removing `gpgme2pp`, `low-memory-monitor` and an old kernel, none of which this stack uses. Check what it would remove on your host first, then re-run with `-e host_release_upgrade_allowerasing=true`.
+
+### Rolling back a release upgrade
+
+`host:release-upgrade` takes a read-only snapshot of the root subvolume before it downloads anything (`/.snapshots/pre-f<release>-<date>`). The steps are in the playbook header. They have not been exercised, because the F45 upgrade validated and its snapshot was deleted. Delete the snapshot once the new release validates: it keeps every old package on disk.
+
 ## Complete Reset
 
 ```bash
@@ -694,3 +717,7 @@ On `llamacpp:rocm` both work normally (`ttft=0.32-0.50s` measured). If you see t
 ```bash
 podman exec lemonade-server lemonade backends --all | grep ds4
 ```
+
+### Saving per-model options returns 403 `admin_required`
+
+From 2026.49, `llamacpp_args` and `merge_args` in `POST /api/v1/models/{id}/options` need admin authorization, but only when `LEMONADE_ADMIN_API_KEY` is set. Measured on v2026.50.10: with no key, or with `lemonade_api_key` alone, the POST returns 200. Once an admin key exists, the API-key bearer gets 403 `admin_required` and only the admin bearer works. This role sets no admin key. If you add one, the options POST in the deploy and `lemonade_slots.yml` must send it.

@@ -12,8 +12,10 @@
 #
 # Rollback: a read-only snapshot of the root subvolume is taken first (below).
 # To go back, boot a rescue shell, mount the btrfs top level and swap `root`
-# for the snapshot (`mv root root.broken && btrfs subvolume snapshot
-# .snapshots/<name> root`). Delete the snapshot once the new release has
+# for a writable copy of the snapshot. The snapshot lives INSIDE `root`, so
+# after the rename it is under root.broken (`mv root root.broken && btrfs
+# subvolume snapshot root.broken/.snapshots/<name> root`). Not exercised: the
+# F45 upgrade validated. Delete the snapshot once the new release has
 # validated — it pins every old package on disk.
 - name: "Strix Halo - Fedora release upgrade"
   hosts: all
