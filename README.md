@@ -58,7 +58,7 @@ mise run deploy:llamacpp:coder-next # llama.cpp — Qwen3-Coder-Next 80B profile
 mise run deploy:llamacpp:minimax  # llama.cpp — MiniMax-M2.7 229B profile (retired: re-downloads ~108 GB)
 mise run deploy:llamacpp:qwen38     # llama.cpp — Qwen3.8-27B dense VLM, 262K ctx (Vulkan) (retired: re-downloads ~20 GB)
 mise run deploy:llamacpp:qwen38-fp4 # llama.cpp — Qwen3.8-27B ROCmFP4 + MTP, ~2.4x decode (ROCm) (retired: re-downloads ~17 GB)
-mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx
+mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx (retired: re-downloads ~97 GB, use deploy:osmos)
 mise run deploy:llamacpp:glm5       # llama.cpp — GLM-5.3-Flash 320B, built-in MTP
 mise run deploy:lemonade          # Lemonade — multi-model router (qwen4 and others)
 mise run deploy:osmos             # libosmos — NemoChonk Nano 95B and DeepSeek V4.1, 1M ctx
@@ -101,7 +101,7 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 | `super` (retired) | NVIDIA-Nemotron-3-Super-120B-A12B | ~63 GB | 12B | **18.8** | Reasoning, planning, tool-calling (1M ctx native) |
 | `coder-next` (retired) | Qwen3-Coder-Next-80B-A3B | ~85 GB | 3B | **42.7 fresh / 38.1 at 32K** | Agentic coding delegation worker (challenger to minimax) |
 | `minimax` (retired) | MiniMax-M2.7 (229B MoE) | ~108 GB | 10B | **28.1 fresh / 17.9 at 32K** | Long-context agentic, tool-use, reasoning |
-| `deepseek-v4` | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **21.6 fresh / 19.5 at 20K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. **Full 1M ctx** |
+| `deepseek-v4` (retired) | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **21.6 fresh / 19.5 at 20K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. **Full 1M ctx** |
 | `glm5` | GLM-5.3-Flash (320B MoE, glm5-next) | ~109 GB | 18B | **32.2** | Mainline llama.cpp on Vulkan since 2026-12; ctx 32768, built-in MTP (20.2 without it) |
 
 > **Note:** The `nemotron` and `super` profiles require llama.cpp build **≥8351** (fixes [ggml-org/llama.cpp#20570](https://github.com/ggml-org/llama.cpp/issues/20570) — mamba-base.cpp assertion crash). Both are hybrid Mamba-Transformer architectures. The `super` profile runs at the **full native 1,048,576-token context** in ~73 GiB total on a 128 GB Strix Halo. The hybrid LatentMoE design means only 8 of 89 layers carry KV at all (the rest are constant-state Mamba-2 / MoE), so a 1M-token window costs just 2.25 GiB of KV cache — 1M is effectively free versus 512K. Non-weight memory is dominated by the ~14 GiB ubatch compute buffer instead, leaving ~50 GiB spare. Tool calling rides on `--jinja` + the GGUF's chat template; the vLLM-only `--tool-call-parser qwen3_coder` / `--reasoning-parser super_v3` flags are NOT supported by `llama-server` and will crash it.
@@ -140,7 +140,6 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 | `qwen38-abliterated` | downloaded (18.3 GB) | **24.4 tok/s** | huihui-ai's abliterated Qwen3.8-27B (refusal direction removed), registered as a `user.*` model so it keeps vision and MTP; see [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md) |
 | `qwen4` | downloaded (52 GB) | **64.8 tok/s** | Qwen4-35B-A3B at Q6, two slots of 512K context, vision + MTP, on a pinned upstream Vulkan build |
 | `qwen4-abliterated` | downloaded (30 GB, shares a file with `qwen4`) | **65.9 tok/s** | huihui-ai's abliterated Qwen4-35B-A3B at Q6, same settings |
-| `deepseek-v4` | **already on disk** (0 GB added) | **17.1 tok/s** | alias for the `deepseek-v4` profile's own 2.90 bpw quant, served through Lemonade |
 
 The Qwen4 models run on **llama.cpp/Vulkan** (b13435), the rest on **llama.cpp/ROCm** (b12973 + TheRock ROCm 10.2.0), one model at a time. Only one inference stack can hold the GPU, and that is now enforced by systemd rather than by convention: the Quadlet carries `Conflicts=llamacpp-server.service` and `Conflicts=vllm-server.service`, so starting either one stops Lemonade and vice versa. The role also stops them at deploy time and waits for GTT to drain, because `Conflicts=` releases the unit but the driver frees GTT only when the process exits.
 

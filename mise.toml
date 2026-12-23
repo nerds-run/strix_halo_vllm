@@ -145,7 +145,7 @@ description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmF
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38-fp4"
 
 [tasks."deploy:llamacpp:deepseek-v4"]
-description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
+description = "RETIRED (re-downloads ~97 GB; use deploy:osmos) — llama.cpp deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=deepseek-v4"
 
 [tasks."deploy:llamacpp:nemotron"]
@@ -313,5 +313,5 @@ fi
 """
 
 [tasks."deploy:lemonade"]
-description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen3.8-27B, its abliterated twin, DeepSeek-V4-Flash)"
+description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen4-35B-A3B, Qwen3.8-27B and their abliterated twins)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade.yml -i $INVENTORY"

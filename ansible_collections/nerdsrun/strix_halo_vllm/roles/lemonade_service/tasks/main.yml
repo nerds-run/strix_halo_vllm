@@ -456,6 +456,18 @@
   tags:
     - lemonade
 
+- name: Remove retired aliases
+  ansible.builtin.command:
+    cmd: "podman exec {{ lemonade_container_name }} lemonade alias remove {{ item }}"
+  become: false
+  loop: "{{ lemonade_retired_aliases }}"
+  changed_when: true
+  when:
+    - lemonade_enabled | bool
+    - (lemonade_service_alias_list.stdout | default('')) is search('(?m)^\s*' ~ (item | regex_escape) ~ ' -> ')
+  tags:
+    - lemonade
+
 - name: Download Lemonade models
   ansible.builtin.command:
     cmd: >-
