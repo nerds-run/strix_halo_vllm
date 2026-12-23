@@ -885,6 +885,28 @@ Q6 and Q8 both score 11/11 known-answer and pass the vision and tool-call checks
 
 **`qwen4-abliterated`** is huihui-ai's build at the same quant: 65.9 tok/s, known-answer 11/11, needle at 24K and 129K, vision and tool calls pass. On the borderline refusal set it declines 1/20 (picking a political party) against 11/20 for the base. Vetting before use: tensor names, shapes, types and offsets match unsloth's file (compared at Q8_K_XL), the chat template is identical, Hugging Face's scans flag no files, and the role pins the commit and sha256 of every file. Eight everyday script requests to each of the four Qwen models (normal and abliterated, Qwen3.8 and Qwen4) produced no encoded commands, remote-exec one-liners or unknown hosts. With thinking off, base `qwen4` refused to repeat private IP addresses (3 of 3); the other three models repeated them correctly. That is evidence, not proof. Do not use huihui's `patch-unsloth` script: it is not needed, and it was not reviewed.
 
+#### Slots on Qwen4: a second slot helps here
+
+The slot collapse measured on Qwen3.8-27B (below) does not happen on this model and backend. Q6 on Vulkan b13435, `--ctx-size 1048576` shared between slots, thinking off, greedy 400-token code generations, two rounds of four per row. Total is tokens over wall time.
+
+| Slots | In flight | Total, MTP on | Per request | Total, MTP off | Per request |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 71.4 | 73.0 | 48.5 | 49.7 |
+| 1 | 4 (queued) | 72.7 | 73.7 | not run | |
+| 2 | 1 | 72.3, 73.5 | 74.2, 75.4 | 48.7 | 49.7 |
+| **2** | **2** | **96.7, 99.0** | 52.4, 52.8 | 71.8 | 37.1 |
+| 4 | 2 | 99.1 | 53.0 | not run | |
+| 4 | 4 | 103.1, 99.9 | 27.4, 26.7 | 104.0 | 27.2 |
+
+Two figures in a cell are two separate loads. Every row scored 8/8 known-answer and 4/4 on short retrieval prompts, with no short or failed replies. Two slots cost about 2 GiB more GTT (54.0 against 51.8 GiB).
+
+- Two slots give about 35% more total throughput than one, and do not slow a lone request. Four add almost nothing over two.
+- MTP is worth 47% at one request in flight, 35% at two, and nothing at four.
+- Slots divide the context: two slots get 524,288 tokens each. The role still ships one slot, which keeps the full 1M per request.
+- Not tested: concurrent long prompts, or a prefill arriving while another slot decodes.
+
+To turn MTP off, leave the `--spec-*` flags out and load with `merge_args: false`. Appending `--spec-type none` after `--spec-type draft-mtp` in the same argument string leaves MTP running, so check the log for `draft acceptance` lines.
+
 ### The prompt-cache pool — an 11.7x TTFT lever that was switched off by default
 
 **Finding: `--cache-ram` at its 8192 MiB default retained nothing at all on this workload.**
