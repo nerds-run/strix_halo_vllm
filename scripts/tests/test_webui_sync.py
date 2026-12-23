@@ -68,6 +68,21 @@ class Sync(unittest.TestCase):
         self.assertEqual(ws.with_effort({"reasoning_effort": "max", "seed": 1}, "low"),
                          {"reasoning_effort": "max", "seed": 1})
 
+    def test_role_replaces_only_its_own_effort(self):
+        db = make_db()
+        for effort, want in (("low", {"reasoning_effort": "low"}),
+                             (20, {"custom_params": {"chat_template_kwargs": '{"reasoning_effort": 20}'}}),
+                             ("low", {"reasoning_effort": "low"})):
+            conf = {**WANT, "models": [{**WANT["models"][0], "reasoning_effort": effort}]}
+            ws.sync(db, conf)
+            self.assertEqual(json.loads(db.execute("select params from model").fetchone()[0]), want)
+            self.assertEqual(ws.sync(db, conf), "")
+
+    def test_number_keeps_other_template_kwargs(self):
+        got = ws.with_effort({"custom_params": {"chat_template_kwargs": '{"a": 1}', "b": "2"}}, 20)
+        self.assertEqual(got["custom_params"]["b"], "2")
+        self.assertEqual(ws.template_kwargs(got), {"a": 1, "reasoning_effort": 20})
+
     def test_no_account_yet_adds_no_model(self):
         db = make_db(users=0)
         ws.sync(db, WANT)

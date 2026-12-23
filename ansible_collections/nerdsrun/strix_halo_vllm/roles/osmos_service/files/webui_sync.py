@@ -30,11 +30,39 @@ def with_usage(meta):
     return meta
 
 
-def with_effort(params, effort):
-    """Model params with a default reasoning effort; one already chosen stays."""
-    params = dict(params or {})
-    if effort and not params.get("reasoning_effort"):
+def template_kwargs(params):
+    """The model's chat_template_kwargs; Open WebUI stores custom params as JSON text."""
+    value = (params.get("custom_params") or {}).get("chat_template_kwargs") or {}
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def effort_of(params):
+    return params.get("reasoning_effort") or template_kwargs(params).get("reasoning_effort")
+
+
+def with_effort(params, effort, last=None):
+    """Model params with a default reasoning effort.
+
+    An effort other than the one this script wrote last was chosen by hand and
+    stays. A number goes in as a template kwarg, because Open WebUI turns
+    reasoning_effort itself into text and the engine refuses "20".
+    """
+    params = json.loads(json.dumps(params or {}))
+    now = effort_of(params)
+    if not effort or (now and now != last):
+        return params
+    params.pop("reasoning_effort", None)
+    custom = params.pop("custom_params", None) or {}
+    kwargs = {k: v for k, v in template_kwargs({"custom_params": custom}).items() if k != "reasoning_effort"}
+    if isinstance(effort, int):
+        kwargs["reasoning_effort"] = effort
+    else:
         params["reasoning_effort"] = effort
+    custom = {k: v for k, v in custom.items() if k != "chat_template_kwargs"}
+    if kwargs:
+        custom["chat_template_kwargs"] = json.dumps(kwargs)
+    if custom:
+        params["custom_params"] = custom
     return params
 
 
@@ -70,16 +98,18 @@ def sync(db, want):
             if with_usage(old) != old:
                 db.execute("update model set meta=?, updated_at=? where id=?", (json.dumps(with_usage(old)), now, m["id"]))
                 changed = True
-            old = json.loads(row[1] or "{}")
-            new = with_effort(old, profile.get("reasoning_effort"))
-            if new != old:
-                db.execute("update model set params=?, updated_at=? where id=?", (json.dumps(new), now, m["id"]))
+            params, effort = json.loads(row[1] or "{}"), profile.get("reasoning_effort")
+            new = with_effort(params, effort, old.get("osmos_effort"))
+            if new != params:
+                meta = {**with_usage(old), "osmos_effort": effort}
+                db.execute("update model set params=?, meta=?, updated_at=? where id=?",
+                           (json.dumps(new), json.dumps(meta), now, m["id"]))
                 params_changed = True
         elif admin:  # no account yet: the next deploy adds it
             db.execute(
                 "insert into model(id,user_id,base_model_id,name,meta,params,created_at,updated_at,is_active) "
                 "values(?,?,null,?,?,?,?,?,1)",
-                (m["id"], admin[0], m["name"], json.dumps(with_usage({})),
+                (m["id"], admin[0], m["name"], json.dumps({**with_usage({}), "osmos_effort": profile.get("reasoning_effort")}),
                  json.dumps(with_effort({}, profile.get("reasoning_effort"))), now, now),
             )
             changed = True
