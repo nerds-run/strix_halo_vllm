@@ -3,7 +3,8 @@
 #   mise run model:chunk | model:deepseek | model:qwen4
 - name: Switch the model on the GPU
   hosts: all
-  gather_facts: false
+  # host_prereqs, a dependency of the role, needs the facts.
+  gather_facts: true
   vars:
     model_target: nemochonk
 
