@@ -21,6 +21,8 @@
       - system1_models.values() | map(attribute='url') | reject('search', '/resolve/[0-9a-f]{40}/') | list | length == 0
       - system1_model in system1_models
       - osmos_profile in osmos_profiles
+      # the engine's step size: DeepSeek refuses to start above 8192
+      - osmos_profiles.values() | map(attribute='config.max_tokens') | select('gt', 8192) | list | length == 0
   vars:
     osmos_files: "{{ osmos_profiles.values() | map(attribute='files') | flatten }}"
 

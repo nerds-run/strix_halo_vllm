@@ -206,7 +206,7 @@ Two things make this hard to diagnose:
 | `osmos_ready_timeout` | int | `600` | Seconds a model may take to load |
 | `osmos_profiles` | dict | see defaults | Pinned files and engine config per profile |
 
-Keys under a profile's `config` go to the engine unchanged. The ones worth changing: `max_context`, `max_tokens` (one answer, **thinking included**), `parallel` (chats at once) and `fill_gib` (RAM left free).
+Keys under a profile's `config` go to the engine unchanged. The ones worth changing: `max_context`, `parallel` (chats at once) and `fill_gib` (RAM left free). `max_tokens` is the engine's step size, **not** an answer limit: leave it at 4096. DeepSeek does not start above 8192, and 64000 cost NemoChonk 24 GB. An answer is only limited when the client sends `max_tokens` itself.
 
 ## System 1 Variables
 

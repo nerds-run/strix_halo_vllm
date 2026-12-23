@@ -17,6 +17,9 @@ Conflicts=osmos-{{ other }}.service
 After=osmos-{{ other }}.service
 {% endif %}
 {% endfor %}
+# Give up after three failed starts instead of reloading 100 GB forever.
+StartLimitIntervalSec=600
+StartLimitBurst=3
 
 [Container]
 Image={{ osmos_image }}

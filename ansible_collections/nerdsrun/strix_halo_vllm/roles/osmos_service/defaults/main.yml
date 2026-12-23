@@ -55,7 +55,9 @@ osmos_webui_container: "{{ openwebui_container_name | default('open-webui') }}"
 # ---- profiles -------------------------------------------------------------
 # config: written verbatim as the engine's JSON. {models} = osmos_dir/models.
 #   fill_gib     RAM the engine leaves free
-#   max_tokens   default answer length; thinking counts against it
+#   max_tokens   tokens per engine STEP, not the answer length. DeepSeek refuses
+#                more than 8192, and 64000 cost NemoChonk 24 GB for nothing.
+#                Answers have no limit unless the client sends one.
 #   parallel     chats at once
 # files: hash-checked when downloaded; a file already there with the right
 #   size is adopted without re-reading it.
@@ -71,7 +73,7 @@ osmos_profiles:
       overlay: "{models}/nemochonk/m5-nano-dense-q8.gguf"
       drafter: inline
       max_context: 1048576
-      max_tokens: 64000
+      max_tokens: 4096
       parallel: 2
       temperature: 1.0
       top_p: 1.0
@@ -109,7 +111,7 @@ osmos_profiles:
       overlay: "{models}/osmos-evo-1214/patches/DeepSeek-V4.1-Flash-1214-dense-Q5_K.gguf"
       no_guess: true
       max_context: 1048576
-      max_tokens: 64000
+      max_tokens: 4096
       parallel: 2
       temperature: 1.0
       top_p: 1.0

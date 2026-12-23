@@ -764,7 +764,11 @@ Open WebUI keeps its connections in its database, which wins over its environmen
 
 ### An answer stops in the middle, or is empty
 
-It ran out of tokens while thinking. `max_tokens` covers thinking and answer together. Raise it in the profile's `config`, or set Reasoning Effort to `low` in the chat.
+The client limited it. The engine has no answer limit of its own, but a request's `max_tokens` covers thinking and answer together. In Open WebUI, clear Max Tokens in the chat controls, or set Reasoning Effort to `low`.
+
+### DeepSeek exits with `no weights, or layers, a context or a step it cannot run`
+
+`max_tokens` in its `config` is above 8192. That is the engine's step size, not the answer length.
 
 ### Two units fight over the GPU at login
 
