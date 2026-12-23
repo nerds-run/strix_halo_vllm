@@ -236,9 +236,13 @@ lemonade_user_models:
 #   Q4 Vulkan 74.9 / 1122 / 46 GiB    Q4 ROCm 70.8 / 1179 / 56 GiB
 #   Q6 Vulkan 64.8 / 1113 / 51 GiB    Q6 ROCm 62.2 / 1126
 #   Q8 Vulkan 37.5 /  730 / 60 GiB    Q8 ROCm 44.3 / 1098 / 70 GiB
+# Two slots share ctx_size, so each request gets 524288 tokens. Unlike
+# Qwen3.8, this model gains from it: 97-99 tok/s total with two requests in
+# flight against 71-73 at one slot, and a lone request keeps its speed. Four
+# slots add almost nothing. For the full 1M per request, set --parallel 1.
 # --mmproj, --ctx-size and --model are managed by Lemonade and rejected in args.
 lemonade_qwen4_args: >-
-  --spec-type draft-mtp --spec-draft-n-max 2 --parallel 1
+  --spec-type draft-mtp --spec-draft-n-max 2 --parallel 2
   --load-mode mmap --lazy-mode on -b 4096 -ub 2048 -fa on
   --cache-type-k q8_0 --cache-type-v q8_0
   --cache-ram 24576 --ctx-checkpoints 8

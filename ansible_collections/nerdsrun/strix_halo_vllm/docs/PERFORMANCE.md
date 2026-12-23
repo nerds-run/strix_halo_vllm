@@ -870,7 +870,7 @@ The decode difference is inside the run-to-run spread of 400-token generations, 
 
 ### Qwen4-35B-A3B in Lemonade (`qwen4` and `qwen4-abliterated`), measured 2026-12-22
 
-Served from plain files under `~/models` (`lemonade_local_models`), on upstream llama.cpp b13435 pinned through `llamacpp.vulkan_bin`. Full native 1,048,576-token context, one slot, built-in MTP, vision. Decode is the median of 4 greedy 400-token code generations, prefill is one ~24K-token prompt:
+Served from plain files under `~/models` (`lemonade_local_models`), on upstream llama.cpp b13435 pinned through `llamacpp.vulkan_bin`. 1,048,576 tokens of context shared by two slots (524,288 per request), built-in MTP, vision. The table and the depth tests below were measured with one slot. Decode is the median of 4 greedy 400-token code generations, prefill is one ~24K-token prompt:
 
 | Quant, backend | Decode | Prefill | GTT at 1M ctx |
 |---|---:|---:|---:|
@@ -902,7 +902,7 @@ Two figures in a cell are two separate loads. Every row scored 8/8 known-answer 
 
 - Two slots give about 35% more total throughput than one, and do not slow a lone request. Four add almost nothing over two.
 - MTP is worth 47% at one request in flight, 35% at two, and nothing at four.
-- Slots divide the context: two slots get 524,288 tokens each. The role still ships one slot, which keeps the full 1M per request.
+- Slots divide the context: two slots get 524,288 tokens each. The role ships two (`lemonade_qwen4_args`); set `--parallel 1` there to give one request the full 1M.
 - Not tested: concurrent long prompts, or a prefill arriving while another slot decodes.
 
 To turn MTP off, leave the `--spec-*` flags out and load with `merge_args: false`. Appending `--spec-type none` after `--spec-type draft-mtp` in the same argument string leaves MTP running, so check the log for `draft acceptance` lines.
