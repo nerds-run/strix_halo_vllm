@@ -161,7 +161,7 @@
 
     - name: GET /v1/models
       ansible.builtin.uri:
-        url: "http://localhost:{{ vllm_port }}/v1/models"
+        url: "http://127.0.0.1:{{ vllm_port }}/v1/models"
         method: GET
         headers: "{{ verify_api_headers }}"
         return_content: true
@@ -182,7 +182,7 @@
 
     - name: POST /v1/chat/completions smoke test
       ansible.builtin.uri:
-        url: "http://localhost:{{ vllm_port }}/v1/chat/completions"
+        url: "http://127.0.0.1:{{ vllm_port }}/v1/chat/completions"
         method: POST
         headers: "{{ verify_api_headers }}"
         body_format: json
@@ -267,7 +267,7 @@
 
     - name: GET /v1/models from llama.cpp
       ansible.builtin.uri:
-        url: "http://localhost:{{ llamacpp_port }}/v1/models"
+        url: "http://127.0.0.1:{{ llamacpp_port }}/v1/models"
         method: GET
         headers: "{{ verify_llamacpp_headers }}"
         return_content: true
@@ -288,7 +288,7 @@
 
     - name: POST /v1/chat/completions smoke test (llama.cpp)
       ansible.builtin.uri:
-        url: "http://localhost:{{ llamacpp_port }}/v1/chat/completions"
+        url: "http://127.0.0.1:{{ llamacpp_port }}/v1/chat/completions"
         method: POST
         headers: "{{ verify_llamacpp_headers }}"
         body_format: json
@@ -341,6 +341,60 @@
         or verify_llamacpp_models.status | default(0) != 200
 
 # ==================================================================
+# libosmos and System 1 (checked when installed, whatever the mode)
+# ==================================================================
+- name: Find the running osmos profile and the System 1 unit  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "systemctl --user list-units --state=active --plain --no-legend osmos-*.service system1-server.service"
+  become: false
+  register: verify_osmos_units
+  changed_when: false
+  failed_when: false
+
+- name: Libosmos verification
+  when: verify_osmos_units.stdout is search('osmos-[a-z0-9-]+\.service')
+  block:
+    - name: Check libosmos health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ verify_osmos_port }}/health"
+      register: verify_osmos_health
+      failed_when: false
+
+    - name: Check that libosmos refuses a request without the key
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ verify_osmos_port }}/v1/models"
+        status_code: [200, 401]
+      register: verify_osmos_auth
+      failed_when: false
+
+    - name: Record libosmos results
+      ansible.builtin.set_fact:
+        verify_results: >-
+          {{ verify_results + [
+            {'check': 'libosmos health',
+             'passed': verify_osmos_health.status | default(0) == 200,
+             'detail': verify_osmos_units.stdout | regex_search('osmos-[a-z0-9-]+')},
+            {'check': 'libosmos requires its API key',
+             'passed': (verify_osmos_auth.status | default(0) == 401) or not (verify_osmos_key_expected | bool),
+             'detail': 'HTTP ' ~ (verify_osmos_auth.status | default('none')) ~ ' without a key'}] }}
+
+- name: System 1 verification
+  when: "'system1-server.service' in verify_osmos_units.stdout"
+  block:
+    - name: Check System 1 health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ verify_system1_port }}/health"
+      register: verify_system1_health
+      failed_when: false
+
+    - name: Record the System 1 result
+      ansible.builtin.set_fact:
+        verify_results: >-
+          {{ verify_results + [{'check': 'System 1 health',
+             'passed': verify_system1_health.status | default(0) == 200,
+             'detail': 'HTTP ' ~ (verify_system1_health.status | default('none'))}] }}
+
+# ==================================================================
 # 6. Open WebUI check
 # ==================================================================
 - name: Open WebUI verification
@@ -348,7 +402,7 @@
   block:
     - name: Check Open WebUI is reachable
       ansible.builtin.uri:
-        url: "http://localhost:{{ openwebui_port }}"
+        url: "http://127.0.0.1:{{ openwebui_port }}"
         method: GET
         return_content: false
         status_code: [200]

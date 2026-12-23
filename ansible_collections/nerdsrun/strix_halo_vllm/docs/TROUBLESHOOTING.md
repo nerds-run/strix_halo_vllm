@@ -745,3 +745,27 @@ podman exec lemonade-server lemonade backends --all | grep ds4
 ### Saving per-model options returns 403 `admin_required`
 
 From 2026.49, `llamacpp_args` and `merge_args` in `POST /api/v1/models/{id}/options` need admin authorization, but only when `LEMONADE_ADMIN_API_KEY` is set. Measured on v2026.50.10: with no key, or with `lemonade_api_key` alone, the POST returns 200. Once an admin key exists, the API-key bearer gets 403 `admin_required` and only the admin bearer works. This role sets no admin key. If you add one, the options POST in the deploy and `lemonade_slots.yml` must send it.
+
+## libosmos (`deploy:osmos`)
+
+```bash
+systemctl --user status osmos-nemochonk        # or osmos-deepseek
+journalctl --user -u osmos-nemochonk -n 50
+systemctl --user reset-failed osmos-nemochonk  # after repeated failures
+```
+
+### 401 `missing or invalid API key`
+
+Every path except `/health` needs the key: `Authorization: Bearer <key>`, from `~/osmos/api.env` on the host. To change it, delete that file, deploy again, then restart the unit so the engine reads the new one.
+
+### The model is missing from Open WebUI
+
+Open WebUI keeps its connections in its database, which wins over its environment variables. `deploy:osmos` edits that database, but only if the container is running and has an admin account. Create the account and deploy again. Only the model that is on the GPU is listed.
+
+### An answer stops in the middle, or is empty
+
+It ran out of tokens while thinking. `max_tokens` covers thinking and answer together. Raise it in the profile's `config`, or set Reasoning Effort to `low` in the chat.
+
+### Two units fight over the GPU at login
+
+Every GPU stack asks to start at login. With `osmos_start_on_boot: true` the role writes `10-osmos-boot.conf` drop-ins that stop the others. Quadlet units cannot be disabled with `systemctl disable`.

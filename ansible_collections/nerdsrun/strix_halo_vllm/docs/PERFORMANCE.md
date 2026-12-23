@@ -810,6 +810,53 @@ All numbers on AMD Ryzen AI Max+ 395, 128 GB LPDDR5x-8000, Fedora 43.
 
 ---
 
+## libosmos: NemoChonk Nano and DeepSeek V4.1 (measured 2026-12-22/23)
+
+Eleven tasks with hidden graders: nine programming problems, one tool-use task (refunds) and questions on an ~82K-token document. Temperature 1.0. Answers could use 32,000 tokens, thinking included, except in the `qwen4` rerun.
+
+| | Correct | Finished but wrong | Ran out of tokens | Time |
+|---|---|---|---|---|
+| NemoChonk Nano, pass 1 | 10/11 | 0 | 1 | 37 min |
+| NemoChonk Nano, pass 2 | 11/11 | 0 | 0 | 38 min |
+| DeepSeek V4.1, pass 1 (one task at a time) | 11/11 | 0 | 0 | 80 min |
+| DeepSeek V4.1, pass 2 | 10/11 | 1 | 0 | 48 min |
+| `qwen4` (Lemonade), pass 1 | 6/11 | 2 | 3 | 37 min |
+| `qwen4`, 480K-token answers | 2/4, then stopped | 2 | 0 | n/a |
+
+- **NemoChonk is the default.** Both big models solved 21 of 22; NemoChonk's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to call either one better.
+- **More room did not fix `qwen4`.** With 480K tokens it finished the regex task it had run out on, using 36,996, and got it wrong. It also failed the cron task it had passed before.
+- All passes except DeepSeek's first ran two tasks at a time.
+
+### Speed
+
+| | One chat | Two chats, each | Reading a fresh 76K document |
+|---|---|---|---|
+| NemoChonk Nano | ~50 tok/s | 36-42 tok/s | 38 s |
+| DeepSeek V4.1 | ~40-47 tok/s | ~26-31 tok/s | 90 s |
+| `qwen4` | ~75 tok/s | 37-50 tok/s | not measured |
+
+### Long context
+
+DeepSeek V4.1 answered 6 of 6 questions at 223K (6 min), 446K (13 min) and 803K tokens (27 min). NemoChonk is configured for 1M as well, but its largest passing test here is the ~82K document.
+
+### System 1 decision models
+
+128 made-up yes/no, choice and score decisions:
+
+| | Correct | Typical | Memory |
+|---|---|---|---|
+| `lightning-4b` | 124/128 | 0.18 s | ~7 GB |
+| `d3` | 128/128 | 0.97 s | ~20 GB |
+| `qwen4` with a JSON schema | 125/128 | 0.31 s | the main model |
+
+Running beside a big model costs it little. Under a nonstop stream of decisions, NemoChonk kept ~50 tok/s with `lightning-4b` and ~49 with `d3`. DeepSeek leaves about 13 GB free beside `lightning-4b`, so do not pair it with `d3`.
+
+### One CPU core stays at 100%
+
+While writing, the engine polls the GPU in a busy loop. That is by design upstream and not a hang. It shows up as heat: the CPU peaked at 93 °C against 85 °C for the GPU.
+
+---
+
 ## Lemonade Server
 
 A second inference stack, deployed with `mise run deploy:lemonade`. Measured on the same box, build as pinned in `lemonade_service` defaults, amdgpu pinned to `high`. The sections after this first one were measured on 11.9.0 (llama.cpp b10707, TheRock ROCm 7.14.0) and say so.

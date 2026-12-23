@@ -100,7 +100,7 @@ molecule test
 """
 
 [tasks."test:scripts"]
-description = "Unit-test the helper scripts (sweep, correctness scoring)"
+description = "Unit-test the helper scripts and check the docs against the role defaults"
 run = "python3 -m unittest discover -s scripts/tests -v"
 
 [tasks."test:correctness"]

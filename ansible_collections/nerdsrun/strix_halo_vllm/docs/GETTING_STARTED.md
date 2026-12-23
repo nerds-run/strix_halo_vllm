@@ -197,6 +197,13 @@ mise run deploy:lemonade          # Qwen3.8-27B (18.5-27 tok/s, vision + MTP) an
                                   # both on llama.cpp/ROCm. Mounts ~/models, so only Qwen is downloaded.
                                   # Stops llamacpp-server first: only one stack can hold the GPU
 
+# --- libosmos (big models at 1M context, ROCm, port 8080) ---
+mise run deploy:osmos             # NemoChonk Nano 95B + DeepSeek V4.1 Flash + a System 1 decision model.
+                                  # First run: ~400 GB of downloads, a 23 GB image and an engine build
+mise run model:chunk              # then switch what is on the GPU: NemoChonk Nano,
+mise run model:deepseek           # DeepSeek V4.1,
+mise run model:qwen4              # or Lemonade and its models
+
 # --- Lemonade slot / context profiles (on demand — each one RELOADS the model) ---
 mise run lemonade:slots:1         # 1 slot x 262144. The recommended config.
 mise run lemonade:slots:2         # 2 slots x 262144 (524288 total)

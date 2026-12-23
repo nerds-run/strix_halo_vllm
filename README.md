@@ -9,7 +9,7 @@
 
 ## Overview
 
-Enterprise-quality, idempotent Ansible automation that takes a Fedora system with AMD Strix Halo hardware from zero to a fully operational LLM inference server. Supports two backends: **vLLM** (ROCm) and **llama.cpp** (Vulkan). Includes toolbox mode for interactive development, service mode for persistent API endpoints, model weight prefetching, and an optional Open WebUI chat frontend.
+Enterprise-quality, idempotent Ansible automation that takes a Fedora system with AMD Strix Halo hardware from zero to a fully operational LLM inference server. Supports four backends: **vLLM** (ROCm), **llama.cpp** (Vulkan), **Lemonade** (a multi-model router) and **libosmos** (very large MoE models at 1M context). Includes toolbox mode for interactive development, service mode for persistent API endpoints, model weight prefetching, and an optional Open WebUI chat frontend.
 
 **Upstream images:** [kyuz0/amd-strix-halo-toolboxes](https://github.com/kyuz0/amd-strix-halo-toolboxes/) (Vulkan/llama.cpp) | [kyuz0/amd-strix-halo-vllm-toolboxes](https://github.com/kyuz0/amd-strix-halo-vllm-toolboxes/) (ROCm/vLLM)
 
@@ -60,6 +60,8 @@ mise run deploy:llamacpp:qwen38     # llama.cpp — Qwen3.8-27B dense VLM, 262K 
 mise run deploy:llamacpp:qwen38-fp4 # llama.cpp — Qwen3.8-27B ROCmFP4 + MTP, ~2.4x decode (ROCm) (retired: re-downloads ~17 GB)
 mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx
 mise run deploy:llamacpp:glm5       # llama.cpp — GLM-5.3-Flash 320B, built-in MTP
+mise run deploy:lemonade          # Lemonade — multi-model router (qwen4 and others)
+mise run deploy:osmos             # libosmos — NemoChonk Nano 95B and DeepSeek V4.1, 1M ctx
 mise run deploy:all               # full site.yml deployment
 
 # 5. Verify
@@ -80,6 +82,7 @@ mise run ui:up            # Open WebUI at http://localhost:3000
 | `both` | `strix_halo_mode: "both"` | vLLM/ROCm | Deploy both simultaneously |
 | `llamacpp` | `strix_halo_mode: "llamacpp"` | llama.cpp/Vulkan | GGUF model server via systemd Quadlet (port 8080) |
 | `lemonade` | `mise run deploy:lemonade` | Lemonade (ROCm) | Multi-model **router** via systemd Quadlet (port 13305) — see [Lemonade](#lemonade-server-multi-model-router) |
+| `osmos` | `mise run deploy:osmos` | libosmos (ROCm) | Very large MoE models at 1M context (port 8080) — see [libosmos](#libosmos-the-big-models) |
 
 ### llama.cpp Model Profiles
 
@@ -176,6 +179,26 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 
 ---
 
+## libosmos (the big models)
+
+`mise run deploy:osmos` builds [libosmos](https://github.com/mrsirg97-rgb/libosmos) from a pinned commit and installs two models. One is on the GPU at a time, always on port **8080**:
+
+| Profile | Model | Disk | Speed | Hard tests | Switch to it |
+|---|---|---|---|---|---|
+| `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~50 tok/s | 21/22, none wrong | `mise run model:chunk` |
+| `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~40-47 tok/s | 21/22, one wrong | `mise run model:deepseek` |
+
+`mise run model:qwen4` gives the GPU back to Lemonade.
+
+- **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. DeepSeek is tested to 803K, NemoChonk to about 82K so far.
+- **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically.
+- **The engine has no network access** beyond its published port.
+- **System 1**: a 4B decision model runs beside whichever big model is loaded, on `127.0.0.1:8092`. It returns typed answers with probabilities in about 0.2 s.
+
+NemoChonk's license needs a commercial agreement to sell the model as a service, or above $1B revenue. Measurements: [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#libosmos-nemochonk-nano-and-deepseek-v41-measured-2026-12-2223).
+
+---
+
 ## Models
 
 ### llama.cpp (Vulkan) -- GGUF Models
@@ -215,6 +238,7 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 - **API Key**: Default is `local-dev-key` -- change it for any network-accessible deployment
 - **Network Binding**: vLLM binds to `0.0.0.0:8000`, llama.cpp to `0.0.0.0:8080`. Set `firewall_open_vllm_port` / `firewall_open_llamacpp_port` to open in firewalld
 - **seccomp=unconfined**: Required for ROCm GPU access (vLLM mode). Not needed for Vulkan (llama.cpp mode)
+- **libosmos** listens on `0.0.0.0:8080` and requires the key in `~/osmos/api.env`. **System 1** has no key and listens on `127.0.0.1` only
 - **Quadlet files**: Deployed with `mode: 0600` -- API keys and tokens are rendered in the unit file
 - **Rootless Podman**: All containers run rootless under the invoking user
 
@@ -239,6 +263,11 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run deploy:llamacpp:minimax` | Deploy llama.cpp minimax profile |
 | `mise run deploy:llamacpp:glm5` | Deploy llama.cpp glm5 profile |
 | `mise run deploy:llamacpp:deepseek-v4` | Deploy llama.cpp deepseek-v4 profile |
+| `mise run deploy:lemonade` | Deploy Lemonade Server |
+| `mise run deploy:osmos` | Deploy NemoChonk Nano, DeepSeek V4.1 and the System 1 model |
+| `mise run model:chunk` | Put NemoChonk Nano on the GPU |
+| `mise run model:deepseek` | Put DeepSeek V4.1 on the GPU |
+| `mise run model:qwen4` | Put Lemonade back on the GPU |
 | `mise run deploy:all` | Full deployment |
 | `mise run verify` | Run verification checks |
 | `mise run uninstall` | Remove all components |
@@ -250,6 +279,7 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run benchmark` | Run LLM performance benchmark |
 | `mise run lint` | Run ansible-lint + yamllint |
 | `mise run test` | Run Molecule tests |
+| `mise run test:scripts` | Unit-test the scripts and check the docs against the role defaults |
 
 ---
 

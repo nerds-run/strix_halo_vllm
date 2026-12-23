@@ -20,3 +20,7 @@ ui_enabled: false
 openwebui_port: 3000
 openwebui_container_name: "open-webui"
 verify_log_lines: 50
+# Follow osmos_service and system1_service when their variables are overridden.
+verify_osmos_port: "{{ osmos_port | default(8080) }}"
+verify_osmos_key_expected: "{{ osmos_api_key_enabled | default(true) }}"
+verify_system1_port: "{{ system1_port | default(8092) }}"
