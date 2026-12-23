@@ -210,6 +210,31 @@ podman exec open-webui curl -s http://host.containers.internal:8080/v1/models
 podman restart open-webui
 ```
 
+**The saved connection beats the environment variable.** Open WebUI copies `OPENAI_API_BASE_URL` into its database on first start and reads the database from then on. Reusing the data volume after a backend switch leaves the old URL in effect, even in a new container whose environment is right. The role checks only the environment, so it reports success. On one host the environment said 13305 (Lemonade) while the database still said 8080 (llama.cpp). Check and fix it under **Admin Settings > Connections**, or read it directly:
+
+```bash
+podman exec -i open-webui python - <<'EOF'
+import sqlite3
+c = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True)
+print(c.execute("select value from config where key='openai.api_base_urls'").fetchone())
+EOF
+```
+
+## Letting a Model Read Web Pages
+
+Lemonade's built-in search returns snippets only. Open WebUI can also load the full page. Under **Admin Settings > Web Search**, turn web search on and choose `duckduckgo`, which needs no key. A model using native function calling then gets the `search_web` and `fetch_url` tools whenever web search is switched on in the chat. Set a fetch length limit (50,000 characters works well) so one page cannot fill the context.
+
+Measured on Open WebUI 0.14.3 with `qwen4` through Lemonade: search, a full page load and a tool-call round trip all work. Private and loopback addresses are refused by default. Leave `ENABLE_RAG_LOCAL_WEB_FETCH` off, or a web page could steer the model into reading services on the LAN.
+
+## `toolbox` Stops Every Running Container
+
+The first `toolbox` command after a podman upgrade, even `toolbox list`, runs `podman system migrate`, which stops all of the user's containers. Lemonade exits cleanly, so systemd does not restart it. Use `podman ps -a` to look around, and recover with:
+
+```bash
+systemctl --user start lemonade-server
+podman start open-webui
+```
+
 ## Open WebUI Health Check Fails (IPv6)
 
 **Symptoms:** Ansible health check times out even though the container is running. Curl to `localhost` gives "Connection reset by peer".
