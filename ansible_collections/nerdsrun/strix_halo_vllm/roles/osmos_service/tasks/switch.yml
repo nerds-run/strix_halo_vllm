@@ -1,0 +1,19 @@
+---
+# Start osmos_profile and wait until it answers. systemd stops whatever else
+# has the GPU (Conflicts=). Also the entry point of playbooks/osmos_switch.yml.
+- name: "Start osmos-{{ osmos_profile }}"
+  ansible.builtin.systemd:
+    name: "osmos-{{ osmos_profile }}"
+    state: started
+    scope: user
+  become: false
+
+- name: "Wait for the model to load: {{ osmos_profile }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ osmos_port }}/health"
+    status_code: 200
+  register: osmos_service_health
+  until: osmos_service_health.status == 200
+  retries: "{{ (osmos_ready_timeout / 5) | int }}"
+  delay: 5
+  become: false

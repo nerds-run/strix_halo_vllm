@@ -1,0 +1,147 @@
+---
+# ==========================================================================
+# osmos_service - big MoE models on libosmos (ROCm), one Quadlet per model
+# ==========================================================================
+# libosmos runs models that neither llama.cpp nor Lemonade can hold on a
+# 128 GB box at 1M context. Every profile publishes the same port, so clients
+# keep one URL and only the model behind it changes. systemd does the
+# switching: starting one profile stops the other, and Lemonade/llama.cpp.
+osmos_enabled: true
+
+# The profile a deploy starts. Switch without a deploy: `mise run model:...`
+osmos_profile: nemochonk
+
+# Start osmos_profile at login instead of Lemonade / llama.cpp. All of them
+# are WantedBy=default.target and conflict, so without this it is a race.
+osmos_start_on_boot: true
+
+osmos_port: 8080
+osmos_dir: "~/osmos"
+
+# ---- engine ---------------------------------------------------------------
+# Built on the host from a pinned commit; upstream publishes no image.
+osmos_commit: "b355dd54c791ee381acc7af85a9c0b2aecfbbab2"  # v0.35.5
+osmos_repo: "https://github.com/mrsirg97-rgb/libosmos.git"
+osmos_base_image: "docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0ba1bc4aba31f81ab11fe576c43daa7f2c7f42bac7baaa4d2f75273f86"
+osmos_build_jobs: 12
+osmos_image: "localhost/osmos:{{ osmos_commit[:12] }}"
+
+# ---- API key --------------------------------------------------------------
+# Generated on the host at first deploy (0600) and handed to Open WebUI.
+# Read it with: cat ~/osmos/api.env
+osmos_api_key_enabled: true
+
+# ---- network --------------------------------------------------------------
+# An --internal Podman network: the published port works, but the engine
+# itself cannot reach the internet or the LAN.
+osmos_network: osmos-internal
+
+# ---- GPU handover ---------------------------------------------------------
+osmos_conflicting_services:
+  - lemonade-server
+  - llamacpp-server
+  - vllm-server
+# A start waits until less than this much GTT is in use. It has to sit above
+# the system1 model (~7 GB, or ~20 GB for d3), which stays loaded.
+osmos_gtt_free_threshold_gib: 30
+osmos_gtt_wait_seconds: 90
+osmos_ready_timeout: 600
+
+# ---- Open WebUI -----------------------------------------------------------
+# Its saved settings override its environment, so the role edits them.
+osmos_webui_sync: true
+osmos_webui_container: "{{ openwebui_container_name | default('open-webui') }}"
+
+# ---- profiles -------------------------------------------------------------
+# config: written verbatim as the engine's JSON. {models} = osmos_dir/models.
+#   fill_gib     RAM the engine leaves free
+#   max_tokens   default answer length; thinking counts against it
+#   parallel     chats at once
+# files: hash-checked when downloaded; a file already there with the right
+#   size is adopted without re-reading it.
+osmos_profiles:
+  nemochonk:
+    title: "NemoChonk Nano 95B"
+    pack: nemochonk-nano
+    repo: mrsirg97-rgb/NemoChonk-Nano-95B-A7B-Preview-GGUF
+    revision: 6871c8b93e49c12b3d68784932810b76f7abe18a
+    dir: nemochonk
+    config:
+      model: "{models}/nemochonk/m5-nano-00001-of-00004.gguf"
+      overlay: "{models}/nemochonk/m5-nano-dense-q8.gguf"
+      drafter: inline
+      max_context: 1048576
+      max_tokens: 64000
+      parallel: 2
+      temperature: 1.0
+      top_p: 1.0
+      min_p: 0.005
+      fill_gib: 20
+    files:
+      - path: m5-nano-00001-of-00004.gguf
+        size: 16729747456
+        sha256: 012663bf56cf09a22b5656bfec372a9e0a90e3a0a3800528f122a3ce34ae53ce
+      - path: m5-nano-00002-of-00004.gguf
+        size: 17043206144
+        sha256: 2fee9bb0908b2eb9ef5c9a5279d54be730745621843a7468e1290412bef080ea
+      - path: m5-nano-00003-of-00004.gguf
+        size: 16826376192
+        sha256: 342db44aa3f4d421716e4d0597deedb02636111412d56566b7b18c7553bfdaed
+      - path: m5-nano-00004-of-00004.gguf
+        size: 7925874688
+        sha256: 411c53aee08f85b00625e3be94d92a832674cef5ee09bdde6befee56b32c020d
+      - path: m5-nano-dense-q8.gguf
+        size: 3096887296
+        sha256: 55ab2fe14a50bb9efc18ecbca05eaf3a27af48300517553a209398701d49ba2d
+
+  # 336 GB on disk: the 203 GB engram table is read from the SSD on demand.
+  deepseek:
+    title: "DeepSeek V4.1 Flash"
+    pack: osmos-evo-1214-s
+    repo: mrsirg97-rgb/osmos-evo-1214
+    revision: b10d2d0c131e8a20f77fe7ec1e22445c9cfc7146
+    dir: osmos-evo-1214
+    config:
+      model: "{models}/osmos-evo-1214/evo-s/DeepSeek-V4.1-Flash-1214-osmos-evo-s-00001-of-00005.gguf"
+      engram: "{models}/osmos-evo-1214/engram/DeepSeek-V4.1-Flash-1214-engram-MXFP8.gguf_file"
+      picks: "{models}/osmos-evo-1214/picks/osmos-evo-1214-s/osmos-picks.bin"
+      drafter: "{models}/osmos-evo-1214/dspark-iq2xs"
+      overlay: "{models}/osmos-evo-1214/patches/DeepSeek-V4.1-Flash-1214-dense-Q5_K.gguf"
+      no_guess: true
+      max_context: 1048576
+      max_tokens: 64000
+      parallel: 2
+      temperature: 1.0
+      top_p: 1.0
+      fill_gib: 20
+    files:
+      - path: evo-s/DeepSeek-V4.1-Flash-1214-osmos-evo-s-00001-of-00005.gguf
+        size: 5780288
+        sha256: 385f52cd39a222a7d432f222556fea7f4ad321d3b32dac6807de1ca78b3f722e
+      - path: evo-s/DeepSeek-V4.1-Flash-1214-osmos-evo-s-00002-of-00005.gguf
+        size: 42422272480
+        sha256: fef939dbeb4bb7ff08ee211959c8581523e5a8fb8eda337ebe8de80b11c30437
+      - path: evo-s/DeepSeek-V4.1-Flash-1214-osmos-evo-s-00003-of-00005.gguf
+        size: 41747794592
+        sha256: 5851d5b192ba4dcde8d15971f90190185e82bb2a151ecbfb80146298067752af
+      - path: evo-s/DeepSeek-V4.1-Flash-1214-osmos-evo-s-00004-of-00005.gguf
+        size: 40517493632
+        sha256: ca05f48a8c48a3d4034b8c74bec179d37b858500f815702feb56f6bbe3ccacb1
+      - path: engram/DeepSeek-V4.1-Flash-1214-engram-MXFP8.gguf_file
+        size: 202758032592
+        sha256: dd1e8295f0a80bcf5fccfbd4a6ac5ac60b2a17a9068fc2ef08bf1ac62065c956
+      - path: dspark-iq2xs/dspark.bin
+        size: 4676398848
+        sha256: 3edbee723e0bbb7b17ca4d1ccdf191e760967442666f5af0e8f9647eab187a20
+      - path: dspark-iq2xs/dspark.json
+        size: 98052
+        sha256: 24d93e35d83c3001a4b8d39598cb4998b92825da0fa4d29c93fcb983d2f7acc0
+      - path: picks/osmos-evo-1214-s/osmos-picks.bin
+        size: 122880
+        sha256: 66a737ed6c07bf3609fb4b2d33e7458ba2c6910a84fc0230e30304e28787dbf0
+      - path: patches/DeepSeek-V4.1-Flash-1214-dense-Q5_K.gguf
+        size: 4253301856
+        sha256: 1b73ab3525bfc3bb37e086de6ae155636bd2b43d5b810e38b9a0092c84bf04cb
+
+# Which profiles to install. Dropping one leaves its weights on disk.
+osmos_installed_profiles: "{{ osmos_profiles.keys() | list }}"

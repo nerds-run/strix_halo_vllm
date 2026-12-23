@@ -1,0 +1,56 @@
+# {{ ansible_managed }}
+{% set p = osmos_profiles[osmos_name] %}
+{% set home = osmos_service_dir %}
+
+[Unit]
+Description=libosmos {{ p.title }} (Strix Halo gfx1151)
+# Conflicts= stops the other GPU owners. After= is what makes that stop finish
+# before this start; without it both run at once and the box runs out of RAM.
+{% for svc in osmos_conflicting_services %}
+Conflicts={{ svc }}.service
+After={{ svc }}.service
+{% endfor %}
+{% for other in osmos_installed_profiles if other != osmos_name %}
+Conflicts=osmos-{{ other }}.service
+{# Ordered one way only: After= in both directions would be a cycle. -#}
+{% if osmos_installed_profiles.index(other) < osmos_installed_profiles.index(osmos_name) %}
+After=osmos-{{ other }}.service
+{% endif %}
+{% endfor %}
+
+[Container]
+Image={{ osmos_image }}
+Pull=never
+ContainerName=osmos-{{ osmos_name }}
+Network={{ osmos_network }}
+PublishPort={{ osmos_port }}:8080
+AddDevice=/dev/kfd
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+SecurityLabelDisable=true
+NoNewPrivileges=true
+DropCapability=all
+Volume={{ home }}/models:{{ home }}/models:ro
+Volume={{ home }}/config:{{ home }}/config:ro
+# Saved chats, and the sizing cache the engine keeps under $HOME.
+Volume={{ home }}/state:{{ home }}/state
+Environment=HOME={{ home }}/state/home
+{% if osmos_api_key_enabled | bool %}
+EnvironmentFile={{ home }}/api.env
+{% endif %}
+# HSA needs the host's shared memory. The OOM score makes the kernel pick the
+# model, not the desktop.
+PodmanArgs=--ipc=host --oom-score-adj=900
+Exec=--config {{ home }}/config/{{ osmos_name }}.json --host 0.0.0.0 --port 8080
+
+[Service]
+ExecStartPre=/bin/bash {{ home }}/bin/wait-gpu.sh {{ osmos_gtt_free_threshold_gib }} {{ osmos_gtt_wait_seconds }}
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec={{ osmos_ready_timeout }}
+TimeoutStopSec=120
+{% if osmos_start_on_boot | bool and osmos_name == osmos_profile %}
+
+[Install]
+WantedBy=default.target
+{% endif %}

@@ -1,0 +1,25 @@
+---
+- name: Deploy the libosmos models and the System 1 decision model
+  hosts: all
+  gather_facts: true
+
+  roles:
+    - role: nerdsrun.strix_halo_vllm.host_prereqs
+      tags:
+        - prereqs
+    - role: nerdsrun.strix_halo_vllm.gpu_tuning
+      tags:
+        - gpu
+    # The UI keeps Lemonade as its environment default. osmos_service adds its
+    # own connection in the UI's database, so both show up in one model list.
+    - role: nerdsrun.strix_halo_vllm.openwebui_ui
+      vars:
+        strix_halo_mode: lemonade
+      tags:
+        - ui
+    - role: nerdsrun.strix_halo_vllm.osmos_service
+      tags:
+        - osmos
+    - role: nerdsrun.strix_halo_vllm.system1_service
+      tags:
+        - system1

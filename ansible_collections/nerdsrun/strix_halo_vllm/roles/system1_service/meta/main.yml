@@ -1,0 +1,24 @@
+---
+galaxy_info:
+  role_name: system1_service
+  namespace: nerdsrun
+  author: nerdsrun
+  description: >-
+    Serve a small System 1 decision model (typed answers with probabilities)
+    beside the main LLM on AMD Strix Halo, as a rootless Podman Quadlet.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Fedora
+      versions:
+        - all
+  galaxy_tags:
+    - amd
+    - gpu
+    - vulkan
+    - podman
+    - systemd
+    - strix_halo
+
+dependencies:
+  - role: nerdsrun.strix_halo_vllm.host_prereqs

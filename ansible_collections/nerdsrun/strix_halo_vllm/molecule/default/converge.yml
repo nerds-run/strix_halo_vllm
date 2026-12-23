@@ -867,6 +867,9 @@
           loop_control:
             label: "{{ item.item | basename }}"
 
+    - name: "Test the osmos and system1 roles"
+      ansible.builtin.include_tasks: tasks/osmos.yml
+
     - name: "Test every backend playbook repoints the UI"
       block:
         # Open WebUI bakes its backend URL in at creation, so a playbook that

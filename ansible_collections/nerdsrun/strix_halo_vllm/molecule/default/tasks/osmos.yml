@@ -1,0 +1,103 @@
+---
+# Render what osmos_service and system1_service install and check the parts
+# whose failure is expensive: two models on the GPU at once, an unpinned
+# download, or an engine with internet access.
+- name: "Load the osmos and system1 defaults"
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../../roles/{{ item }}/defaults/main.yml"
+  loop:
+    - osmos_service
+    - system1_service
+
+- name: "Assert every download is pinned"
+  ansible.builtin.assert:
+    that:
+      - osmos_commit is match('^[0-9a-f]{40}$')
+      - "'@sha256:' in osmos_base_image"
+      - "'@sha256:' in system1_image"
+      - osmos_profiles.values() | map(attribute='revision') | reject('match', '^[0-9a-f]{40}$') | list | length == 0
+      - osmos_files | map(attribute='sha256') | reject('match', '^[0-9a-f]{64}$') | list | length == 0
+      - osmos_files | rejectattr('size', 'integer') | list | length == 0
+      - system1_models.values() | map(attribute='url') | reject('search', '/resolve/[0-9a-f]{40}/') | list | length == 0
+      - system1_model in system1_models
+      - osmos_profile in osmos_profiles
+  vars:
+    osmos_files: "{{ osmos_profiles.values() | map(attribute='files') | flatten }}"
+
+- name: "Assert every configured path is a file the profile downloads"
+  ansible.builtin.assert:
+    that:
+      - item.0.value.files | map(attribute='path')
+        | select('match', (item.1 | replace('{models}/' ~ item.0.value.dir ~ '/', '') | regex_escape)) | list | length > 0
+    fail_msg: "{{ item.0.key }}: {{ item.1 }} is not in its files list"
+  loop: "{{ osmos_paths }}"
+  loop_control:
+    label: "{{ item.0.key }} {{ item.1 | basename }}"
+  vars:
+    osmos_paths: >-
+      {%- set out = [] -%}
+      {%- for p in osmos_profiles | dict2items -%}
+      {%- for v in p.value.config.values() if v is string and v.startswith('{models}') -%}
+      {%- set _ = out.append([p, v]) -%}
+      {%- endfor -%}{%- endfor -%}
+      {{ out }}
+
+- name: "Render every osmos unit"
+  ansible.builtin.set_fact:
+    osmos_rendered: >-
+      {{ osmos_rendered | default({}) | combine({osmos_name:
+         lookup('ansible.builtin.template', playbook_dir ~ '/../../roles/osmos_service/templates/osmos.container.j2')}) }}
+  vars:
+    osmos_service_dir: /home/test/osmos
+  loop: "{{ osmos_profiles.keys() | list }}"
+  loop_control:
+    loop_var: osmos_name
+
+- name: "Assert only one model can hold the GPU, and only one starts at login"
+  ansible.builtin.assert:
+    that:
+      - "'Conflicts=lemonade-server.service' in item.value"
+      - "'After=lemonade-server.service' in item.value"
+      - "'Conflicts=llamacpp-server.service' in item.value"
+      - osmos_profiles.keys() | difference([item.key]) | map('regex_replace', '^(.*)$', 'Conflicts=osmos-\\1.service')
+        | reject('in', item.value) | list | length == 0
+      - ('WantedBy=' in item.value) == (item.key == osmos_profile)
+      - "'Network=' ~ osmos_network in item.value"
+      - "'EnvironmentFile=/home/test/osmos/api.env' in item.value"
+      - "'OSMOS_API_KEY' not in item.value"
+  loop: "{{ osmos_rendered | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# After= in both directions is an ordering cycle, and systemd breaks a cycle
+# by dropping a job: sometimes the start.
+- name: "Assert the profiles are ordered one way only"
+  ansible.builtin.assert:
+    that:
+      - "'After=osmos-nemochonk.service' in osmos_rendered.deepseek"
+      - "'After=osmos-deepseek.service' not in osmos_rendered.nemochonk"
+
+- name: "Render the system1 unit"
+  ansible.builtin.set_fact:
+    system1_rendered: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../../roles/system1_service/templates/system1-server.container.j2') }}"
+  vars:
+    system1_service_dir: /home/test/osmos/models
+
+- name: "Assert system1 stays up beside the big model and off the LAN"
+  ansible.builtin.assert:
+    that:
+      - "'Conflicts=' not in system1_rendered"
+      - "'PublishPort=127.0.0.1:' in system1_rendered"
+      - osmos_gtt_free_threshold_gib | int > 20
+
+- name: "Read the uninstall playbook"
+  ansible.builtin.slurp:
+    src: "{{ playbook_dir }}/../../playbooks/uninstall.yml"
+  register: osmos_uninstall
+
+- name: "Assert uninstall removes both stacks"
+  ansible.builtin.assert:
+    that:
+      - "'osmos-' in (osmos_uninstall.content | b64decode)"
+      - "'system1-server' in (osmos_uninstall.content | b64decode)"
+      - "'10-osmos-boot.conf' in (osmos_uninstall.content | b64decode)"

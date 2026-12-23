@@ -1,0 +1,18 @@
+---
+- name: "Fetch the files of {{ osmos_name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ osmos_service_dir }}/bin/fetch.sh"
+      - "https://huggingface.co/{{ osmos_service_p.repo }}/resolve/{{ osmos_service_p.revision }}/{{ item.path }}"
+      - "{{ osmos_service_dir }}/models/{{ osmos_service_p.dir }}/{{ item.path }}"
+      - "{{ item.size }}"
+      - "{{ item.sha256 }}"
+  loop: "{{ osmos_service_p.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  vars:
+    osmos_service_p: "{{ osmos_profiles[osmos_name] }}"
+  register: osmos_service_fetch
+  changed_when: "'downloaded' in osmos_service_fetch.stdout"
+  async: 86400
+  poll: 2

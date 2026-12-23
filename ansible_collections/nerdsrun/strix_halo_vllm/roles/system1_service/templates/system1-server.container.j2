@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+
+[Unit]
+Description=System 1 decision model {{ system1_model }} (llama.cpp Vulkan)
+
+[Container]
+Image={{ system1_image }}
+ContainerName=system1-server
+AddDevice=/dev/dri
+GroupAdd=keep-groups
+SecurityLabelDisable=true
+PublishPort={{ system1_bind }}:{{ system1_port }}:8080
+Volume={{ system1_service_dir }}:/models:ro
+Exec=llama-server -m /models/{{ system1_models[system1_model].file }} --host 0.0.0.0 --port 8080 -ngl 999 \
+  -c {{ system1_ctx }} -b {{ system1_batch }} -ub {{ system1_batch }} -np 1 --load-mode none
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

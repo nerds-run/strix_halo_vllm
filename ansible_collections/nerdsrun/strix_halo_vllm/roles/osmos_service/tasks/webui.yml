@@ -1,0 +1,37 @@
+---
+- name: Check for a running Open WebUI
+  ansible.builtin.command:
+    cmd: "podman inspect -f '{% raw %}{{.State.Running}}{% endraw %}' {{ osmos_webui_container }}"
+  register: osmos_service_webui
+  changed_when: false
+  failed_when: false
+
+- name: Give Open WebUI the connection, the key and the token counts
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - "-i"
+      - "{{ osmos_webui_container }}"
+      - python3
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', 'webui_sync.py') }}"
+    stdin: "{{ osmos_service_webui_want | to_json }}"
+  vars:
+    osmos_service_webui_want:
+      url: "http://host.containers.internal:{{ osmos_port }}/v1"
+      key: >-
+        {{ (osmos_service_key_file.content | b64decode | trim | regex_replace('^OSMOS_API_KEY=', ''))
+           if (osmos_api_key_enabled | bool) else 'local-dev-key' }}
+      models: "{{ osmos_profiles | dict2items | selectattr('key', 'in', osmos_installed_profiles) | map(attribute='value') | list }}"
+  register: osmos_service_webui_sync
+  changed_when: osmos_service_webui_sync.stdout | trim == 'changed'
+  no_log: true
+  when: osmos_service_webui.stdout | default('') | trim == 'true'
+
+# Open WebUI reads its settings into memory at start.
+- name: Restart Open WebUI to pick up the settings  # noqa: no-handler
+  ansible.builtin.command:
+    cmd: "podman restart {{ osmos_webui_container }}"
+  changed_when: true
+  when: osmos_service_webui_sync is changed

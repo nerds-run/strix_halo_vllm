@@ -1,0 +1,55 @@
+---
+- name: Deploy the System 1 decision model
+  when: system1_enabled | bool
+  become: false
+  tags:
+    - system1
+  block:
+    - name: Resolve the model directory on the managed host
+      ansible.builtin.set_fact:
+        system1_service_dir: "{{ system1_dir | regex_replace('^~', ansible_facts['user_dir']) }}"
+
+    - name: Create the directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ system1_service_dir }}/{{ system1_models[system1_model].file | dirname }}"
+        - "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+
+    # Hash-checked; an existing file with the right hash is kept.
+    - name: Fetch the decision model
+      ansible.builtin.get_url:
+        url: "{{ system1_models[system1_model].url }}"
+        dest: "{{ system1_service_dir }}/{{ system1_models[system1_model].file }}"
+        checksum: "sha256:{{ system1_models[system1_model].sha256 }}"
+        mode: "0644"
+        timeout: 60
+
+    - name: Install the Quadlet unit
+      ansible.builtin.template:
+        src: system1-server.container.j2
+        dest: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/system1-server.container"
+        mode: "0600"
+      notify:
+        - Reload systemd user daemon for system1
+        - Restart system1
+
+    - name: Apply the unit changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start the decision model
+      ansible.builtin.systemd:
+        name: system1-server
+        state: started
+        scope: user
+
+    - name: Wait for the decision model to load
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ system1_port }}/health"
+        status_code: 200
+      register: system1_service_health
+      until: system1_service_health.status == 200
+      retries: 60
+      delay: 3

@@ -1,0 +1,66 @@
+import importlib.util
+import json
+import pathlib
+import sqlite3
+import unittest
+
+PATH = pathlib.Path(__file__).parents[2] / (
+    "ansible_collections/nerdsrun/strix_halo_vllm/roles/osmos_service/files/webui_sync.py")
+spec = importlib.util.spec_from_file_location("webui_sync", PATH)
+ws = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ws)
+
+WANT = {"url": "http://h:8080/v1", "key": "k", "models": [{"pack": "a", "title": "A"}]}
+
+
+def make_db(users=1, urls=None, keys=None):
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        "create table config(key text primary key,value json,updated_at bigint);"
+        "create table user(id text,role text,created_at int);"
+        "create table model(id text primary key,user_id text,base_model_id text,name text,meta text,"
+        "params text,created_at int,updated_at int,is_active boolean);")
+    if users:
+        db.execute("insert into user values('u1','admin',1)")
+    for k, v in (("openai.api_base_urls", urls), ("openai.api_keys", keys)):
+        if v is not None:
+            db.execute("insert into config values(?,?,0)", (k, json.dumps(v)))
+    return db
+
+
+def conf(db, key):
+    return json.loads(db.execute("select value from config where key=?", (key,)).fetchone()[0])
+
+
+class Sync(unittest.TestCase):
+    def test_keeps_other_connections_and_their_keys(self):
+        db = make_db(urls=["http://h:8080/v1", "http://h:13305/v1"], keys=["old", "lemon"])
+        self.assertTrue(ws.sync(db, WANT))
+        self.assertEqual(conf(db, "openai.api_base_urls"), ["http://h:8080/v1", "http://h:13305/v1"])
+        self.assertEqual(conf(db, "openai.api_keys"), ["k", "lemon"])
+
+    def test_second_run_changes_nothing(self):
+        db = make_db()
+        self.assertTrue(ws.sync(db, WANT))
+        self.assertFalse(ws.sync(db, WANT))
+
+    def test_missing_keys_are_padded_not_shifted(self):
+        self.assertEqual(ws.connections(["a", "b"], ["x"], "c", "k"), (["a", "b", "c"], ["x", "", "k"]))
+
+    def test_existing_model_keeps_its_settings(self):
+        db = make_db()
+        meta = {"description": "mine", "capabilities": {"vision": False, "usage": False}}
+        db.execute("insert into model values('osmos-a','u1',null,'My name',?,'{}',0,0,1)", (json.dumps(meta),))
+        ws.sync(db, WANT)
+        name, got = db.execute("select name,meta from model").fetchone()
+        self.assertEqual(name, "My name")
+        self.assertEqual(json.loads(got), {"description": "mine", "capabilities": {"vision": False, "usage": True}})
+
+    def test_no_account_yet_adds_no_model(self):
+        db = make_db(users=0)
+        ws.sync(db, WANT)
+        self.assertEqual(db.execute("select count(*) from model").fetchone()[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

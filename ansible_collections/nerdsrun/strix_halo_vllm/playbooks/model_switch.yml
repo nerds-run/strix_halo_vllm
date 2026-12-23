@@ -1,0 +1,36 @@
+---
+# Put another installed model on the GPU. Nothing is downloaded or rebuilt.
+#   mise run model:chunk | model:deepseek | model:qwen4
+- name: Switch the model on the GPU
+  hosts: all
+  gather_facts: false
+  vars:
+    model_target: nemochonk
+
+  tasks:
+    - name: "Switch to an osmos profile"
+      ansible.builtin.include_role:
+        name: nerdsrun.strix_halo_vllm.osmos_service
+        tasks_from: switch
+      vars:
+        osmos_profile: "{{ model_target }}"
+      when: model_target != 'lemonade'
+
+    - name: "Switch to Lemonade (qwen4 and the rest of its list)"
+      when: model_target == 'lemonade'
+      block:
+        - name: "Start Lemonade"
+          ansible.builtin.systemd:
+            name: lemonade-server
+            state: started
+            scope: user
+          become: false
+
+        - name: "Wait for the Lemonade API"
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ lemonade_port | default(13305) }}/api/v1/health"
+          register: model_switch_health
+          until: model_switch_health.status == 200
+          retries: 60
+          delay: 3
+          become: false
