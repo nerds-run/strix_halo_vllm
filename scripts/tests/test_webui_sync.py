@@ -56,6 +56,18 @@ class Sync(unittest.TestCase):
         self.assertEqual(name, "My name")
         self.assertEqual(json.loads(got), {"description": "mine", "capabilities": {"vision": False, "usage": True}})
 
+    def test_effort_is_set_once_without_a_restart(self):
+        db = make_db()
+        ws.sync(db, WANT)
+        low = {**WANT, "models": [{**WANT["models"][0], "reasoning_effort": "low"}]}
+        self.assertEqual(ws.sync(db, low), "changed")
+        self.assertEqual(json.loads(db.execute("select params from model").fetchone()[0]), {"reasoning_effort": "low"})
+        self.assertEqual(ws.sync(db, low), "")
+
+    def test_effort_chosen_in_the_ui_is_kept(self):
+        self.assertEqual(ws.with_effort({"reasoning_effort": "max", "seed": 1}, "low"),
+                         {"reasoning_effort": "max", "seed": 1})
+
     def test_no_account_yet_adds_no_model(self):
         db = make_db(users=0)
         ws.sync(db, WANT)

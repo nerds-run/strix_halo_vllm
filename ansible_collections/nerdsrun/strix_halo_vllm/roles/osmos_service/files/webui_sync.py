@@ -2,7 +2,8 @@
 
 Open WebUI keeps connections in its database, which wins over its environment,
 so a new API key or model never arrives by redeploying the container.
-Prints "changed" or "ok"; the caller restarts the container on "changed".
+Prints "restart", "changed" (Open WebUI reads model params on every message, so
+no restart) or "ok".
 """
 
 import json
@@ -29,8 +30,16 @@ def with_usage(meta):
     return meta
 
 
+def with_effort(params, effort):
+    """Model params with a default reasoning effort; one already chosen stays."""
+    params = dict(params or {})
+    if effort and not params.get("reasoning_effort"):
+        params["reasoning_effort"] = effort
+    return params
+
+
 def sync(db, want):
-    changed = False
+    changed = params_changed = False
     now = int(time.time())
 
     def get(name, default):
@@ -55,24 +64,30 @@ def sync(db, want):
     for profile in want["models"]:
         # the engine serves each model as "osmos-" plus its pack name
         m = {"id": "osmos-" + profile["pack"], "name": profile["title"]}
-        row = db.execute("select meta from model where id=?", (m["id"],)).fetchone()
+        row = db.execute("select meta,params from model where id=?", (m["id"],)).fetchone()
         if row:
             old = json.loads(row[0] or "{}")
             if with_usage(old) != old:
                 db.execute("update model set meta=?, updated_at=? where id=?", (json.dumps(with_usage(old)), now, m["id"]))
                 changed = True
+            old = json.loads(row[1] or "{}")
+            new = with_effort(old, profile.get("reasoning_effort"))
+            if new != old:
+                db.execute("update model set params=?, updated_at=? where id=?", (json.dumps(new), now, m["id"]))
+                params_changed = True
         elif admin:  # no account yet: the next deploy adds it
             db.execute(
                 "insert into model(id,user_id,base_model_id,name,meta,params,created_at,updated_at,is_active) "
-                "values(?,?,null,?,?,'{}',?,?,1)",
-                (m["id"], admin[0], m["name"], json.dumps(with_usage({})), now, now),
+                "values(?,?,null,?,?,?,?,?,1)",
+                (m["id"], admin[0], m["name"], json.dumps(with_usage({})),
+                 json.dumps(with_effort({}, profile.get("reasoning_effort"))), now, now),
             )
             changed = True
-    return changed
+    return "restart" if changed else "changed" if params_changed else ""
 
 
 if __name__ == "__main__":
     con = sqlite3.connect(DB, timeout=30)
     with con:
         result = sync(con, json.load(sys.stdin))
-    print("changed" if result else "ok")
+    print(result or "ok")

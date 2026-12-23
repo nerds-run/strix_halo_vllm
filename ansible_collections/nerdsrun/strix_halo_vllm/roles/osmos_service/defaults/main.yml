@@ -59,12 +59,16 @@ osmos_webui_container: "{{ openwebui_container_name | default('open-webui') }}"
 #                more than 8192, and 64000 cost NemoChonk 24 GB for nothing.
 #                Answers have no limit unless the client sends one.
 #   parallel     chats at once
+# reasoning_effort: Open WebUI's default for the model: none, low, high or max.
+#   The engine's own default is high. A choice made in Open WebUI is kept, and
+#   API clients send their own.
 # files: hash-checked when downloaded; a file already there with the right
 #   size is adopted without re-reading it.
 osmos_profiles:
   nemochonk:
     title: "NemoChonk Nano 95B"
     pack: nemochonk-nano
+    reasoning_effort: low
     repo: mrsirg97-rgb/NemoChonk-Nano-95B-A7B-Preview-GGUF
     revision: 6871c8b93e49c12b3d68784932810b76f7abe18a
     dir: nemochonk
@@ -100,6 +104,7 @@ osmos_profiles:
   deepseek:
     title: "DeepSeek V4.1 Flash"
     pack: osmos-evo-1214-s
+    reasoning_effort: low
     repo: mrsirg97-rgb/osmos-evo-1214
     revision: b10d2d0c131e8a20f77fe7ec1e22445c9cfc7146
     dir: osmos-evo-1214

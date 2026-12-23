@@ -6,7 +6,7 @@
   changed_when: false
   failed_when: false
 
-- name: Give Open WebUI the connection, the key and the token counts
+- name: Give Open WebUI the connection, the key, the token counts and the effort
   ansible.builtin.command:
     argv:
       - podman
@@ -25,13 +25,13 @@
            if (osmos_api_key_enabled | bool) else 'local-dev-key' }}
       models: "{{ osmos_profiles | dict2items | selectattr('key', 'in', osmos_installed_profiles) | map(attribute='value') | list }}"
   register: osmos_service_webui_sync
-  changed_when: osmos_service_webui_sync.stdout | trim == 'changed'
+  changed_when: osmos_service_webui_sync.stdout | trim in ['changed', 'restart']
   no_log: true
   when: osmos_service_webui.stdout | default('') | trim == 'true'
 
-# Open WebUI reads its settings into memory at start.
+# Open WebUI reads its connections into memory at start.
 - name: Restart Open WebUI to pick up the settings  # noqa: no-handler
   ansible.builtin.command:
     cmd: "podman restart {{ osmos_webui_container }}"
   changed_when: true
-  when: osmos_service_webui_sync is changed
+  when: osmos_service_webui_sync.stdout | default('') | trim == 'restart'
