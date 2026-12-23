@@ -51,13 +51,13 @@ mise run deploy:llamacpp          # llama.cpp Vulkan — default profile (qwen4)
 mise run deploy:llamacpp:qwen4    # llama.cpp — Qwen4-35B-A3B MoE VLM, built-in MTP (Vulkan)
 mise run deploy:llamacpp:coder    # llama.cpp — Coder 30B profile (retired: re-downloads ~33 GB)
 mise run deploy:llamacpp:fast     # llama.cpp — Fast 35B profile (retired: re-downloads ~21 GB)
-mise run deploy:llamacpp:nemotron # llama.cpp — Nemotron Nano 30B profile
-mise run deploy:llamacpp:lightning # llama.cpp — Nemotron 3.5 Lightning 30B profile
-mise run deploy:llamacpp:super    # llama.cpp — Nemotron Super 120B profile
-mise run deploy:llamacpp:coder-next # llama.cpp — Qwen3-Coder-Next 80B profile
-mise run deploy:llamacpp:minimax  # llama.cpp — MiniMax-M2.7 229B profile
-mise run deploy:llamacpp:qwen38     # llama.cpp — Qwen3.8-27B dense VLM, 262K ctx (Vulkan)
-mise run deploy:llamacpp:qwen38-fp4 # llama.cpp — Qwen3.8-27B ROCmFP4 + MTP, ~2.4x decode (ROCm)
+mise run deploy:llamacpp:nemotron # llama.cpp — Nemotron Nano 30B profile (retired: re-downloads ~23 GB)
+mise run deploy:llamacpp:lightning # llama.cpp — Nemotron 3.5 Lightning 30B profile (retired: re-downloads ~35 GB)
+mise run deploy:llamacpp:super    # llama.cpp — Nemotron Super 120B profile (retired: re-downloads ~63 GB)
+mise run deploy:llamacpp:coder-next # llama.cpp — Qwen3-Coder-Next 80B profile (retired: re-downloads ~85 GB)
+mise run deploy:llamacpp:minimax  # llama.cpp — MiniMax-M2.7 229B profile (retired: re-downloads ~108 GB)
+mise run deploy:llamacpp:qwen38     # llama.cpp — Qwen3.8-27B dense VLM, 262K ctx (Vulkan) (retired: re-downloads ~20 GB)
+mise run deploy:llamacpp:qwen38-fp4 # llama.cpp — Qwen3.8-27B ROCmFP4 + MTP, ~2.4x decode (ROCm) (retired: re-downloads ~17 GB)
 mise run deploy:llamacpp:deepseek-v4 # llama.cpp — DeepSeek-V4-Flash 284B, 1M ctx
 mise run deploy:llamacpp:glm5       # llama.cpp — GLM-5.3-Flash 320B, built-in MTP
 mise run deploy:all               # full site.yml deployment
@@ -91,13 +91,13 @@ When using `llamacpp` mode, select a model profile with `llamacpp_model_profile`
 | `big` (retired) | Qwen3.5-122B-A10B | 77 GB | 10B | **23.3** | Reasoning, vision, general — weights deleted 2026-12 |
 | `coder` (retired) | Qwen3-Coder-30B-A3B | ~20 GB | 3B | **96.6** | Coding, tool-use, agentic — weights deleted 2026-12 |
 | `fast` (retired) | Qwen3.5-35B-A3B | ~20 GB | 3B | **62.1** | Fast general + vision — weights deleted 2026-12 |
-| `qwen38` | Qwen3.8-27B (dense, native VLM) | ~16 GB | 27B (dense) | **12.4 fresh / 11.8 at 32K** ‡ | Vision + 262K context, best capability-per-GB — **capability tier, not a speed tier** |
-| `qwen38-fp4` | Qwen3.8-27B ROCmFP4 + MTP | ~14 GB | 27B (dense) | **29.1 on code / ~22 on prose** ‡‡ | Same model at 2.4x decode via speculative decoding — ROCmFPX fork, **full 262K ctx**, no vision |
-| `nemotron` | Nemotron-3-Nano-30B-A3B | ~20 GB | 3B | **71.1** | Coding, agentic, reasoning |
-| `lightning` | NVIDIA-Nemotron-3.5-Lightning-30B-A3B | ~35 GB | 3B | **56.2** | Fast agentic executor — tool use, code review, high-volume delegation |
-| `super` | NVIDIA-Nemotron-3-Super-120B-A12B | ~63 GB | 12B | **18.8** | Reasoning, planning, tool-calling (1M ctx native) |
-| `coder-next` | Qwen3-Coder-Next-80B-A3B | ~85 GB | 3B | **42.7 fresh / 38.1 at 32K** | Agentic coding delegation worker (challenger to minimax) |
-| `minimax` | MiniMax-M2.7 (229B MoE) | ~108 GB | 10B | **28.1 fresh / 17.9 at 32K** | Long-context agentic, tool-use, reasoning |
+| `qwen38` (retired) | Qwen3.8-27B (dense, native VLM) | ~16 GB | 27B (dense) | **12.4 fresh / 11.8 at 32K** ‡ | Vision + 262K context, best capability-per-GB — **capability tier, not a speed tier** |
+| `qwen38-fp4` (retired) | Qwen3.8-27B ROCmFP4 + MTP | ~14 GB | 27B (dense) | **29.1 on code / ~22 on prose** ‡‡ | Same model at 2.4x decode via speculative decoding — ROCmFPX fork, **full 262K ctx**, no vision |
+| `nemotron` (retired) | Nemotron-3-Nano-30B-A3B | ~20 GB | 3B | **71.1** | Coding, agentic, reasoning |
+| `lightning` (retired) | NVIDIA-Nemotron-3.5-Lightning-30B-A3B | ~35 GB | 3B | **56.2** | Fast agentic executor — tool use, code review, high-volume delegation |
+| `super` (retired) | NVIDIA-Nemotron-3-Super-120B-A12B | ~63 GB | 12B | **18.8** | Reasoning, planning, tool-calling (1M ctx native) |
+| `coder-next` (retired) | Qwen3-Coder-Next-80B-A3B | ~85 GB | 3B | **42.7 fresh / 38.1 at 32K** | Agentic coding delegation worker (challenger to minimax) |
+| `minimax` (retired) | MiniMax-M2.7 (229B MoE) | ~108 GB | 10B | **28.1 fresh / 17.9 at 32K** | Long-context agentic, tool-use, reasoning |
 | `deepseek-v4` | DeepSeek-V4-Flash-0731 (284B MoE) | ~97 GB | 13B | **21.6 fresh / 19.5 at 20K** | Capability flagship — Terminal Bench 2.1 82.7 vs Qwen3.8-27B's 73.0. **Full 1M ctx** |
 | `glm5` | GLM-5.3-Flash (320B MoE, glm5-next) | ~109 GB | 18B | **32.2** | Mainline llama.cpp on Vulkan since 2026-12; ctx 32768, built-in MTP (20.2 without it) |
 

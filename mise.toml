@@ -137,11 +137,11 @@ description = "Deploy llama.cpp — fast profile (Qwen3.5-35B-A3B) — RETIRED 2
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=fast"
 
 [tasks."deploy:llamacpp:qwen38"]
-description = "Deploy llama.cpp — qwen38 profile (Qwen3.8-27B dense, VLM, 262K ctx)"
+description = "Deploy llama.cpp — qwen38 profile (Qwen3.8-27B dense, VLM, 262K ctx) — RETIRED 2026-12, re-downloads ~20 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38"
 
 [tasks."deploy:llamacpp:qwen38-fp4"]
-description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmFPX fork, ~2.4x decode)"
+description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmFPX fork, ~2.4x decode) — RETIRED 2026-12, re-downloads ~17 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38-fp4"
 
 [tasks."deploy:llamacpp:deepseek-v4"]
@@ -149,23 +149,23 @@ description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=deepseek-v4"
 
 [tasks."deploy:llamacpp:nemotron"]
-description = "Deploy llama.cpp — nemotron profile (Nemotron-3-Nano-30B-A3B, coding/agentic)"
+description = "Deploy llama.cpp — nemotron profile (Nemotron-3-Nano-30B-A3B, coding/agentic) — RETIRED 2026-12, re-downloads ~23 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=nemotron"
 
 [tasks."deploy:llamacpp:lightning"]
-description = "Deploy llama.cpp — lightning profile (Nemotron-3.5-Lightning-30B-A3B, fast agentic executor)"
+description = "Deploy llama.cpp — lightning profile (Nemotron-3.5-Lightning-30B-A3B, fast agentic executor) — RETIRED 2026-12, re-downloads ~35 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=lightning"
 
 [tasks."deploy:llamacpp:super"]
-description = "Deploy llama.cpp — super profile (Nemotron-3-Super-120B-A12B, reasoning/planning)"
+description = "Deploy llama.cpp — super profile (Nemotron-3-Super-120B-A12B, reasoning/planning) — RETIRED 2026-12, re-downloads ~63 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=super"
 
 [tasks."deploy:llamacpp:coder-next"]
-description = "Deploy llama.cpp — coder-next profile (Qwen3-Coder-Next-80B-A3B, agentic coding delegation)"
+description = "Deploy llama.cpp — coder-next profile (Qwen3-Coder-Next-80B-A3B, agentic coding delegation) — RETIRED 2026-12, re-downloads ~85 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=coder-next"
 
 [tasks."deploy:llamacpp:minimax"]
-description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agentic/long-context)"
+description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agentic/long-context) — RETIRED 2026-12, re-downloads ~108 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
 [tasks."deploy:llamacpp:glm5"]

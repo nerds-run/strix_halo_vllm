@@ -166,6 +166,7 @@ llamacpp_model_profiles:
       - "--cache-reuse 256"
       - "--ctx-checkpoints 8"
       - "--cache-ram 8192"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~20 GB).
   qwen38:
     # Qwen3.8-27B — DENSE 27B, native vision-language, hybrid attention.
     # The first Qwen3.8 model in the fleet and the first DENSE one.
@@ -326,6 +327,7 @@ llamacpp_model_profiles:
       # NOT allocate a draft context, so they should sidestep #27306's code
       # path while staying on upstream Vulkan. Unmeasured here — cheapest of
       # the three experiments and the next thing to try.
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~17 GB).
   qwen38-fp4:
     # Qwen3.8-27B on ROCmFP4 + tuned MTP speculative decoding.
     #
@@ -684,6 +686,7 @@ llamacpp_model_profiles:
       # NEVER add an ngram-* --spec-type alongside draft-dspark. It is
       # syntactically accepted and destroys DSpark (+101% -> +13% on tool
       # calls); ngram modes alone lose up to -46%.
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~23 GB).
   nemotron:
     # Hybrid Mamba-Transformer MoE (128 experts, 6 active per token)
     # Requires llama.cpp build ≥8351 — earlier builds crash with an assertion
@@ -701,6 +704,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format deepseek"
       - "--reasoning on"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~35 GB).
   lightning:
     # NVIDIA-Nemotron-3.5-Lightning-30B-A3B — released 2026-08-11.
     # Successor family to the `nemotron` (Nano) profile: same 30B-A3B size
@@ -738,6 +742,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format auto"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~63 GB).
   super:
     # Hybrid LatentMoE (Mamba-2 + MoE + Attention), Multi-Token Prediction
     # 120B total / 12B active per token — UD-Q3_K_XL is ~63GB (native 1M ctx)
@@ -815,6 +820,7 @@ llamacpp_model_profiles:
       # 16 cores / 32 threads, so 8 HTTP workers is well within budget.
       - "--threads-http 8"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~85 GB).
   coder-next:
     # Qwen3-Coder-Next-80B-A3B — 80B total / 3B active, MoE with hybrid
     # linear attention. GGUF arch is `qwen3next`.
@@ -867,6 +873,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format auto"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~108 GB).
   minimax:
     # MiniMax-M2.7 — 229B MoE / 10B active per token
     # UD-IQ4_XS weights alone are ~108GB — tightest fit in 128GB unified memory
