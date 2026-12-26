@@ -6,7 +6,7 @@
   changed_when: false
   failed_when: false
 
-- name: Give Open WebUI the connection, the key, the token counts, the tools and the effort
+- name: Give Open WebUI the connection, the key, the token counts, the tools, the effort and the token line
   ansible.builtin.command:
     argv:
       - podman
@@ -24,6 +24,7 @@
         {{ (osmos_service_key_file.content | b64decode | trim | regex_replace('^OSMOS_API_KEY=', ''))
            if (osmos_api_key_enabled | bool) else 'local-dev-key' }}
       tools: "{{ osmos_webui_tools }}"
+      token_line: "{{ lookup('ansible.builtin.file', 'token_line.py') if (osmos_webui_token_line | bool) else none }}"
       models: "{{ osmos_profiles | dict2items | selectattr('key', 'in', osmos_installed_profiles) | map(attribute='value') | list }}"
   register: osmos_service_webui_sync
   changed_when: osmos_service_webui_sync.stdout | trim in ['changed', 'restart']

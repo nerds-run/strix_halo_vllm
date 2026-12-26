@@ -770,6 +770,10 @@ The client limited it. The engine has no answer limit of its own, but a request'
 
 The engine logs `loop stuck` and counts it in `osmos_loop_stuck_total`, but does not stop it. Stop the reply in Open WebUI. DeepSeek with thinking off called Open WebUI's `write_todos` 305 times in one chat, so `osmos_webui_tools` leaves only web search, code, files and time on. If you chose the tools by hand under Workspace > Models, that choice is kept: turn Todos off there.
 
+### The token line is missing from a reply
+
+Every reply shows `1,240 tokens (360 thinking) · 57 tok/s · 12,419 in context`. A stopped reply reports no counts, so it has no line. If none has one, check that Token line is on under Admin Panel > Functions; the role does not switch it back on. For totals since the engine started, run `mise run model:stats`.
+
 ### DeepSeek exits with `no weights, or layers, a context or a step it cannot run`
 
 `max_tokens` in its `config` is above 8192. That is the engine's step size, not the answer length.

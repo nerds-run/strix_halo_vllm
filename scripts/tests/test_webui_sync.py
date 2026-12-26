@@ -19,7 +19,9 @@ def make_db(users=1, urls=None, keys=None):
         "create table config(key text primary key,value json,updated_at bigint);"
         "create table user(id text,role text,created_at int);"
         "create table model(id text primary key,user_id text,base_model_id text,name text,meta text,"
-        "params text,created_at int,updated_at int,is_active boolean);")
+        "params text,created_at int,updated_at int,is_active boolean);"
+        "create table function(id text primary key,user_id text,name text,type text,content text,meta text,"
+        "created_at int,updated_at int,valves text,is_active int,is_global int,version_id text);")
     if users:
         db.execute("insert into user values('u1','admin',1)")
     for k, v in (("openai.api_base_urls", urls), ("openai.api_keys", keys)):
@@ -110,6 +112,18 @@ class Sync(unittest.TestCase):
     def test_misspelt_tool_is_refused(self):
         with self.assertRaises(ValueError):
             ws.with_tools({}, ["websearch"])
+
+    def test_token_line_is_installed_updated_and_removed(self):
+        db = make_db()
+        ws.sync(db, WANT)
+        self.assertEqual(ws.sync(db, {**WANT, "token_line": "v1"}), "changed")
+        self.assertEqual(ws.sync(db, {**WANT, "token_line": "v1"}), "")
+        db.execute("update function set is_active=0")  # switched off in the UI
+        self.assertEqual(ws.sync(db, {**WANT, "token_line": "v2"}), "changed")
+        self.assertEqual(db.execute("select content,is_active,is_global from function").fetchall(), [("v2", 0, 1)])
+        self.assertEqual(ws.sync(db, {**WANT, "token_line": None}), "changed")
+        self.assertEqual(ws.sync(db, {**WANT, "token_line": None}), "")
+        self.assertEqual(db.execute("select count(*) from function").fetchone()[0], 0)
 
     def test_no_account_yet_adds_no_model(self):
         db = make_db(users=0)

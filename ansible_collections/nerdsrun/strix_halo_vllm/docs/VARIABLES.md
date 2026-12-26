@@ -196,6 +196,7 @@ Two things make this hard to diagnose:
 | `osmos_webui_sync` | bool | `true` | Add the connection, the key and per-model token counts to Open WebUI. Restarts it when something changed |
 | `osmos_webui_container` | string | `openwebui_container_name` | The container to configure |
 | `osmos_webui_tools` | list | `[web_search, code_interpreter, files, time]` | Open WebUI's built-in tools both models may use; the rest are switched off. `[]` is none, `null` leaves them alone. Web search and code also need their switch in the chat. A choice made in Open WebUI is kept |
+| `osmos_webui_token_line` | bool | `true` | Show tokens, speed and context use on every Open WebUI reply, from any model. A global filter function; the text is a status line, so the model never reads it. Switched off under Admin Panel > Functions, it stays off |
 | `osmos_commit` | string | `b355dd54...` | libosmos commit to build (v0.35.5) |
 | `osmos_repo` | string | `https://github.com/mrsirg97-rgb/libosmos.git` | Source repository |
 | `osmos_base_image` | string | `docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0b...` | ROCm 10.2.0 build and runtime image, 23 GB |

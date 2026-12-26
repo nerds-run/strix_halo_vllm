@@ -839,6 +839,17 @@ Eleven tasks with hidden graders: nine programming problems, one tool-use task (
 
 DeepSeek V4.1 answered 6 of 6 questions at 223K (6 min), 446K (13 min) and 803K tokens (27 min). NemoChonk is configured for 1M as well, but its largest passing test here is the ~82K document.
 
+### Building an app
+
+The same six steps to a Go/Fyne desktop weather app, compile errors fed back each time:
+
+| | Time | Tokens written | Compile fixes | Result |
+|---|---|---|---|---|
+| NemoChonk, effort `low` | 18 min | 60,076 (31,181 thinking) | 3 | Correct data; unreadable in dark mode |
+| DeepSeek V4.1, thinking off | 40 min | ~42,000 | 6 | Better looking; current temperature always 0, favourites lost on restart |
+
+NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
+
 ### System 1 decision models
 
 128 made-up yes/no, choice and score decisions:

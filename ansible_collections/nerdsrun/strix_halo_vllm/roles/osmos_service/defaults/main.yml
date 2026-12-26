@@ -56,6 +56,9 @@ osmos_webui_container: "{{ openwebui_container_name | default('open-webui') }}"
 # write_todos 305 times in one chat. Web search and code also need their switch
 # in the chat. null leaves the tools alone; a choice made in Open WebUI is kept.
 osmos_webui_tools: [web_search, code_interpreter, files, time]
+# Tokens, speed and context use on every reply, from any model. Not part of the
+# reply's text, so the model never reads it. false removes it.
+osmos_webui_token_line: true
 
 # ---- profiles -------------------------------------------------------------
 # config: written verbatim as the engine's JSON. {models} = osmos_dir/models.

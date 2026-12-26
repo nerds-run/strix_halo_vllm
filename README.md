@@ -187,14 +187,47 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 | `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~50 tok/s | 21/22, none wrong | `mise run model:chunk` |
 | `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~40-47 tok/s | 21/22, one wrong | `mise run model:deepseek` |
 
-`mise run model:qwen4` gives the GPU back to Lemonade.
+`mise run model:qwen4` gives the GPU back to Lemonade. `mise run model:stats` shows what the model is doing.
 
 - **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. DeepSeek is tested to 803K, NemoChonk to about 82K so far.
-- **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically.
+- **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically, and shows tokens and speed on every reply.
+- **For coding, use an agent such as [opencode](#coding-with-opencode)** rather than the chat: it can build, test and fix.
 - **The engine has no network access** beyond its published port.
 - **System 1**: a 4B decision model runs beside whichever big model is loaded, on `127.0.0.1:8092`. It returns typed answers with probabilities in about 0.2 s.
 
 NemoChonk's license needs a commercial agreement to sell the model as a service, or above $1B revenue. Measurements: [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#libosmos-nemochonk-nano-and-deepseek-v41-measured-2026-12-2223).
+
+### Coding with opencode
+
+Save the key (`~/osmos/api.env` on the host, the part after `=`) as `~/.config/opencode/osmos.key`, mode 0600, and add this to `~/.config/opencode/opencode.json` (opencode 2.5):
+
+```json
+"providers": {
+  "osmos": {
+    "name": "Strix Halo",
+    "package": "@opencode/ai/providers/openai-compatible",
+    "settings": {"baseURL": "http://<host>:8080/v1", "apiKey": "{file:~/.config/opencode/osmos.key}"},
+    "models": {
+      "chunk": {
+        "modelID": "osmos-nemochonk-nano",
+        "name": "NemoChonk Nano 95B",
+        "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
+        "limit": {"context": 1048576, "output": 64000},
+        "settings": {"reasoningEffort": "low"}
+      },
+      "deepy": {
+        "modelID": "osmos-osmos-evo-1214-s",
+        "name": "DeepSeek V4.1 Flash",
+        "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
+        "limit": {"context": 1048576, "output": 64000},
+        "settings": {"reasoningEffort": "none"}
+      }
+    }
+  }
+}
+```
+
+Only the model on the GPU answers. **Run the agent in a container or sandbox.** opencode allows every command by default, and a list of allowed commands does not hold a model that can run code: when `rm` was refused, NemoChonk deleted its temporary files from a made-up Go test, because `go test` was allowed.
 
 ---
 
@@ -267,6 +300,7 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run model:chunk` | Put NemoChonk Nano on the GPU |
 | `mise run model:deepseek` | Put DeepSeek V4.1 on the GPU |
 | `mise run model:qwen4` | Put Lemonade back on the GPU |
+| `mise run model:stats` | Tokens, speed, chats, memory and heat of the osmos model |
 | `mise run deploy:all` | Full deployment |
 | `mise run verify` | Run verification checks |
 | `mise run uninstall` | Remove all components |

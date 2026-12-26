@@ -2,8 +2,8 @@
 
 Open WebUI keeps connections in its database, which wins over its environment,
 so a new API key or model never arrives by redeploying the container.
-Prints "restart", "changed" (Open WebUI reads model params on every message, so
-no restart) or "ok".
+Prints "restart", "changed" (Open WebUI reads model params and functions on every
+message, so no restart) or "ok".
 """
 
 import json
@@ -89,6 +89,24 @@ def with_effort(params, effort, last=None):
     return params
 
 
+def sync_token_line(db, code, admin, now):
+    """Install, update or (code=None) remove the token line. Switched off in the UI, it stays off."""
+    row = db.execute("select content from function where id='osmos_token_line'").fetchone()
+    if row and not code:
+        db.execute("delete from function where id='osmos_token_line'")
+    elif row and row[0] != code:
+        db.execute("update function set content=?, updated_at=? where id='osmos_token_line'", (code, now))
+    elif code and not row and admin:
+        db.execute(
+            "insert into function(id,user_id,name,type,content,meta,created_at,updated_at,is_active,is_global) "
+            "values('osmos_token_line',?,'Token line','filter',?,?,?,?,1,1)",
+            (admin[0], code, json.dumps({"description": "Tokens, speed and context use on every reply"}), now, now),
+        )
+    else:
+        return False
+    return True
+
+
 def sync(db, want):
     changed = params_changed = False
     now = int(time.time())
@@ -112,6 +130,8 @@ def sync(db, want):
         changed = True
 
     admin = db.execute("select id from user where role='admin' order by created_at limit 1").fetchone()
+    if "token_line" in want:
+        params_changed = sync_token_line(db, want["token_line"], admin, now)
     for profile in want["models"]:
         # the engine serves each model as "osmos-" plus its pack name
         m = {"id": "osmos-" + profile["pack"], "name": profile["title"]}

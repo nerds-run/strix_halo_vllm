@@ -204,6 +204,10 @@ run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENT
 description = "Put Lemonade (qwen4 and the rest) back on the GPU"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=lemonade"
 
+[tasks."model:stats"]
+description = "Tokens, speed, chats, memory and heat of the osmos model on the GPU"
+run = "SSH_AUTH_SOCK= python3 scripts/model_stats.py"
+
 [tasks."deploy:all"]
 description = "Run full deployment (toolbox + service + all components)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/site.yml -i $INVENTORY"
