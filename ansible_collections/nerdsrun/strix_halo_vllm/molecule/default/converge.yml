@@ -693,17 +693,19 @@
           vars:
             abliterated: "{{ lemonade_user_models | selectattr('name', 'search', 'abliterated') | list }}"
 
-        - name: "Assert DeepSeek is served from disk, not re-downloaded"
+        - name: "Assert models on disk are mounted, not re-downloaded"
           ansible.builtin.assert:
             that:
-              - lemonade_required_models | select('search', 'DeepSeek-V4-Flash')
-                | list | length > 0
               - lemonade_extra_models_host_dir | length > 0
               - lemonade_config['extra_models_dir'] | length > 0
             fail_msg: >-
-              DeepSeek-V4-Flash must come from the mounted GGUF tree. Without
-              extra_models_dir the same 97 GB quant would be downloaded a
-              second time into the Podman volume.
+              Without extra_models_dir Lemonade cannot see the mounted GGUF
+              tree and would download its own copy into the Podman volume.
+
+        - name: "Assert no retired alias is still configured"
+          ansible.builtin.assert:
+            that:
+              - lemonade_retired_aliases | intersect(lemonade_aliases.keys() | list) | length == 0
 
         - name: "Assert every alias points at a required model"
           ansible.builtin.assert:
@@ -866,6 +868,9 @@
           loop: "{{ _lemon_docs.results }}"
           loop_control:
             label: "{{ item.item | basename }}"
+
+    - name: "Test the osmos and system1 roles"
+      ansible.builtin.include_tasks: tasks/osmos.yml
 
     - name: "Test every backend playbook repoints the UI"
       block:

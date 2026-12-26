@@ -547,6 +547,8 @@ llamacpp_model_profiles:
       # limitation, not a quant property, so a prefix-reuse pool here would
       # reserve RAM that can never be used. Budget for a full prefill on every
       # turn in multi-turn use.
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~97 GB).
+  # Superseded by DeepSeek V4.1 in osmos_service.
   deepseek-v4:
     # DeepSeek-V4-Flash-0731 — 284B MoE / 13B active, on mainline llama.cpp
     # on the default Vulkan image. The capability flagship of the fleet.

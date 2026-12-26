@@ -3,13 +3,14 @@
   hosts: all
   gather_facts: true
   vars:
-    strix_halo_toolbox_name: "{{ strix_halo_toolbox_name | default('vllm') }}"
-    vllm_container_name: "{{ vllm_container_name | default('vllm-server') }}"
-    llamacpp_container_name: "{{ llamacpp_container_name | default('llamacpp-server') }}"
-    openwebui_container_name: "{{ openwebui_container_name | default('open-webui') }}"
-    openwebui_data_volume: "{{ openwebui_data_volume | default('open-webui') }}"
-    gpu_tuning_unit_name: "{{ gpu_tuning_unit_name | default('amdgpu-performance.service') }}"
-    strix_halo_uninstall_purge_cache: "{{ strix_halo_uninstall_purge_cache | default(false) | bool }}"
+    # Names of their own: a play variable that defaults to itself is a loop.
+    uninstall_toolbox: "{{ strix_halo_toolbox_name | default('vllm') }}"
+    uninstall_vllm: "{{ vllm_container_name | default('vllm-server') }}"
+    uninstall_llamacpp: "{{ llamacpp_container_name | default('llamacpp-server') }}"
+    uninstall_webui: "{{ openwebui_container_name | default('open-webui') }}"
+    uninstall_webui_volume: "{{ openwebui_data_volume | default('open-webui') }}"
+    uninstall_gpu_unit: "{{ gpu_tuning_unit_name | default('amdgpu-performance.service') }}"
+    uninstall_purge: "{{ strix_halo_uninstall_purge_cache | default(false) | bool }}"
   tasks:
     - name: Initialise removal tracker
       ansible.builtin.set_fact:
@@ -20,7 +21,7 @@
     # ================================================================
     - name: Stop vLLM systemd user service
       ansible.builtin.systemd:
-        name: "{{ vllm_container_name }}"
+        name: "{{ uninstall_vllm }}"
         state: stopped
         enabled: false
         scope: user
@@ -29,30 +30,30 @@
 
     - name: Remove vLLM container
       ansible.builtin.command:
-        cmd: "podman rm -f {{ vllm_container_name }}"
+        cmd: "podman rm -f {{ uninstall_vllm }}"
       register: _vllm_rm
-      changed_when: _vllm_rm.rc == 0
+      changed_when: _vllm_rm.rc | default(1) == 0
       failed_when: false
       become: false
 
     - name: Track vLLM container removal
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Container: ' + vllm_container_name] }}"
-      when: _vllm_rm.rc == 0
+        _removed_items: "{{ _removed_items + ['Container: ' + uninstall_vllm] }}"
+      when: _vllm_rm.rc | default(1) == 0
 
     # ================================================================
     # 2. Remove systemd Quadlet file
     # ================================================================
     - name: Remove Quadlet unit file
       ansible.builtin.file:
-        path: "{{ ansible_user_dir }}/.config/containers/systemd/{{ vllm_container_name }}.container"
+        path: "{{ ansible_user_dir }}/.config/containers/systemd/{{ uninstall_vllm }}.container"
         state: absent
       become: false
       register: _quadlet_rm
 
     - name: Track Quadlet removal  # noqa: no-handler
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Quadlet: ' + vllm_container_name + '.container'] }}"
+        _removed_items: "{{ _removed_items + ['Quadlet: ' + uninstall_vllm + '.container'] }}"
       when: _quadlet_rm.changed
 
     # ================================================================
@@ -60,7 +61,7 @@
     # ================================================================
     - name: Stop llama.cpp systemd user service
       ansible.builtin.systemd:
-        name: "{{ llamacpp_container_name }}"
+        name: "{{ uninstall_llamacpp }}"
         state: stopped
         enabled: false
         scope: user
@@ -69,27 +70,27 @@
 
     - name: Remove llama.cpp container
       ansible.builtin.command:
-        cmd: "podman rm -f {{ llamacpp_container_name }}"
+        cmd: "podman rm -f {{ uninstall_llamacpp }}"
       register: _llamacpp_rm
-      changed_when: _llamacpp_rm.rc == 0
+      changed_when: _llamacpp_rm.rc | default(1) == 0
       failed_when: false
       become: false
 
     - name: Track llama.cpp container removal
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Container: ' + llamacpp_container_name] }}"
-      when: _llamacpp_rm.rc == 0
+        _removed_items: "{{ _removed_items + ['Container: ' + uninstall_llamacpp] }}"
+      when: _llamacpp_rm.rc | default(1) == 0
 
     - name: Remove llama.cpp Quadlet unit file
       ansible.builtin.file:
-        path: "{{ ansible_user_dir }}/.config/containers/systemd/{{ llamacpp_container_name }}.container"
+        path: "{{ ansible_user_dir }}/.config/containers/systemd/{{ uninstall_llamacpp }}.container"
         state: absent
       become: false
       register: _llamacpp_quadlet_rm
 
     - name: Track llama.cpp Quadlet removal  # noqa: no-handler
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Quadlet: ' + llamacpp_container_name + '.container'] }}"
+        _removed_items: "{{ _removed_items + ['Quadlet: ' + uninstall_llamacpp + '.container'] }}"
       when: _llamacpp_quadlet_rm.changed
 
     # ================================================================
@@ -113,13 +114,13 @@
       ansible.builtin.command:
         cmd: "podman rm -f lemonade-server"
       register: uninstall_lemonade_container
-      changed_when: uninstall_lemonade_container.rc == 0
+      changed_when: uninstall_lemonade_container.rc | default(1) == 0
       failed_when: false
       become: false
 
     - name: Track Lemonade container removal  # noqa: no-handler
       ansible.builtin.set_fact:
-        uninstall_removed: "{{ uninstall_removed + ['Lemonade container'] }}"
+        _removed_items: "{{ _removed_items + ['Lemonade container'] }}"
       when: uninstall_lemonade_container is changed
 
     - name: Remove Lemonade Quadlet unit file
@@ -131,12 +132,52 @@
 
     - name: Track Lemonade Quadlet removal  # noqa: no-handler
       ansible.builtin.set_fact:
-        uninstall_removed: "{{ uninstall_removed + ['Lemonade Quadlet unit'] }}"
+        _removed_items: "{{ _removed_items + ['Lemonade Quadlet unit'] }}"
       when: uninstall_lemonade_quadlet is changed
+
+    # The osmos units are one per profile, so find them instead of naming
+    # them. Weights, saved chats and the API key stay in ~/osmos: the models
+    # are 400 GB of downloads.
+    - name: Find the osmos and system1 Quadlet units
+      ansible.builtin.find:
+        paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+        patterns:
+          - "osmos-*.container"
+          - "system1-server.container"
+      become: false
+      register: uninstall_osmos_units
+
+    - name: Stop the osmos and system1 services
+      ansible.builtin.systemd:
+        name: "{{ item.path | basename | splitext | first }}"
+        state: stopped
+        scope: user
+      loop: "{{ uninstall_osmos_units.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      become: false
+      failed_when: false
+
+    - name: Remove the osmos and system1 units and the login override
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: >-
+        {{ uninstall_osmos_units.files | map(attribute='path') | list
+           + ['lemonade-server', 'llamacpp-server', 'vllm-server']
+           | map('regex_replace', '^(.*)$', ansible_facts['user_dir']
+                 ~ '/.config/containers/systemd/\\1.container.d/10-osmos-boot.conf') | list }}
+      become: false
+
+    - name: Track the osmos and system1 removal
+      ansible.builtin.set_fact:
+        _removed_items: >-
+          {{ _removed_items + (uninstall_osmos_units.files | map(attribute='path') | map('basename')
+             | map('regex_replace', '^', 'Quadlet: ') | list) }}
 
     - name: Stop and disable amdgpu-performance unit
       ansible.builtin.systemd:
-        name: "{{ gpu_tuning_unit_name }}"
+        name: "{{ uninstall_gpu_unit }}"
         state: stopped
         enabled: false
         daemon_reload: true
@@ -146,14 +187,14 @@
 
     - name: Remove amdgpu-performance unit file
       ansible.builtin.file:
-        path: "/etc/systemd/system/{{ gpu_tuning_unit_name }}"
+        path: "/etc/systemd/system/{{ uninstall_gpu_unit }}"
         state: absent
       become: true
       register: _gpu_unit_rm
 
     - name: Track amdgpu-performance unit removal  # noqa: no-handler
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['systemd unit: ' + gpu_tuning_unit_name] }}"
+        _removed_items: "{{ _removed_items + ['systemd unit: ' + uninstall_gpu_unit] }}"
       when: _gpu_unit_rm.changed
 
     # ================================================================
@@ -161,38 +202,38 @@
     # ================================================================
     - name: Remove Open WebUI container
       ansible.builtin.command:
-        cmd: "podman rm -f {{ openwebui_container_name }}"
+        cmd: "podman rm -f {{ uninstall_webui }}"
       register: _webui_rm
-      changed_when: _webui_rm.rc == 0
+      changed_when: _webui_rm.rc | default(1) == 0
       failed_when: false
       become: false
 
     - name: Track Open WebUI removal
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Container: ' + openwebui_container_name] }}"
-      when: _webui_rm.rc == 0
+        _removed_items: "{{ _removed_items + ['Container: ' + uninstall_webui] }}"
+      when: _webui_rm.rc | default(1) == 0
 
     # ================================================================
     # 4. Remove the toolbox
     # ================================================================
     - name: Remove toolbox container
       ansible.builtin.command:
-        cmd: "toolbox rm -f {{ strix_halo_toolbox_name }}"
+        cmd: "toolbox rm -f {{ uninstall_toolbox }}"
       register: _toolbox_rm
-      changed_when: _toolbox_rm.rc == 0
+      changed_when: _toolbox_rm.rc | default(1) == 0
       failed_when: false
       become: false
 
     - name: Track toolbox removal
       ansible.builtin.set_fact:
-        _removed_items: "{{ _removed_items + ['Toolbox: ' + strix_halo_toolbox_name] }}"
-      when: _toolbox_rm.rc == 0
+        _removed_items: "{{ _removed_items + ['Toolbox: ' + uninstall_toolbox] }}"
+      when: _toolbox_rm.rc | default(1) == 0
 
     # ================================================================
     # 5. Optionally purge cache data
     # ================================================================
     - name: Purge cache volumes
-      when: strix_halo_uninstall_purge_cache | bool
+      when: uninstall_purge | bool
       block:
         # ~100 GB of downloaded models lives here. Only removed under the
         # same purge flag that drops the Open WebUI volume.
@@ -205,34 +246,34 @@
             - lemonade-data
             - lemonade-config
           register: uninstall_lemonade_volumes
-          changed_when: uninstall_lemonade_volumes.rc == 0
+          changed_when: uninstall_lemonade_volumes.rc | default(1) == 0
           failed_when: false
           become: false
 
         - name: Track Lemonade volume removal  # noqa: no-handler
           ansible.builtin.set_fact:
-            uninstall_removed: "{{ uninstall_removed + ['Lemonade volumes'] }}"
+            _removed_items: "{{ _removed_items + ['Lemonade volumes'] }}"
           when: uninstall_lemonade_volumes is changed
 
         - name: Remove Open WebUI data volume
           ansible.builtin.command:
-            cmd: "podman volume rm -f {{ openwebui_data_volume }}"
+            cmd: "podman volume rm -f {{ uninstall_webui_volume }}"
           register: _vol_rm
-          changed_when: _vol_rm.rc == 0
+          changed_when: _vol_rm.rc | default(1) == 0
           failed_when: false
           become: false
 
         - name: Track volume removal
           ansible.builtin.set_fact:
-            _removed_items: "{{ _removed_items + ['Volume: ' + openwebui_data_volume] }}"
-          when: _vol_rm.rc == 0
+            _removed_items: "{{ _removed_items + ['Volume: ' + uninstall_webui_volume] }}"
+          when: _vol_rm.rc | default(1) == 0
 
     - name: Note cache preservation
       ansible.builtin.debug:
         msg: >-
           Cache data preserved. To also remove cached data, rerun with:
           -e strix_halo_uninstall_purge_cache=true
-      when: not (strix_halo_uninstall_purge_cache | bool)
+      when: not (uninstall_purge | bool)
 
     # ================================================================
     # 6. Reload systemd
@@ -258,8 +299,12 @@
             Nothing to remove - no components were found.
           {% endif %}
           systemd user daemon reloaded.
-          {% if not (strix_halo_uninstall_purge_cache | bool) %}
+          {% if not (uninstall_purge | bool) %}
           Cache data preserved (use purge_cache=true to remove).
           {% else %}
           Cache data purged.
+          {% endif %}
+          {% if uninstall_osmos_units.files | length > 0 %}
+          Kept: ~/osmos (model weights, saved chats, API key), the localhost/osmos
+          image and the osmos-internal network. Delete them by hand if you want them gone.
           {% endif %}

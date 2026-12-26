@@ -1,0 +1,31 @@
+---
+# ==========================================================================
+# system1_service - a small, fast decision model beside the big one
+# ==========================================================================
+# Typed answers with probabilities in ~0.2 s on llama.cpp's /v1/systemone
+# (Vulkan). It has no Conflicts=, so it stays up while big models switch.
+system1_enabled: true
+
+# lightning-4b: 0.2 s, ~7 GB, 124/128 on our decision set.
+# d3: 1.0 s, ~20 GB, 128/128. Use it when a wrong answer costs more than time.
+system1_model: lightning-4b
+
+# The API has no key, so it listens on the host only by default.
+system1_bind: "127.0.0.1"
+system1_port: 8092
+system1_dir: "~/osmos/models"
+# Same pin as llamacpp_image (build 13441).
+system1_image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:3978905ca002a0888e814886e33d7fca612c5393d83707a29f4f5f5dc96483b2"
+# The batch must hold the whole prompt.
+system1_batch: 4096
+system1_ctx: 16384
+
+system1_models:
+  lightning-4b:
+    file: h2o4b/h2o-lightning-4b-Q8_0.gguf
+    url: https://huggingface.co/h2oai/h2o-lightning-4b-gguf/resolve/7b02f9d44f34355cdcc7388704154f546aa5dedd/h2o-lightning-4b-Q8_0.gguf
+    sha256: 0bca1f27fd7efd3b74f902d97bb50e3ccbf4e1a41df09a283a65abba4978df54
+  d3:
+    file: d3/d3-27B-Artemis-IQ4_XS.gguf
+    url: https://huggingface.co/turintech/d3-27B-Artemis-GGUF/resolve/f5190161555e9296e381bb16e40bf753a27c39da/d3-27B-Artemis-IQ4_XS.gguf
+    sha256: 4ae3fc00c3f7e7475796263a2b2c6311d2090f07f1dbcae9a175faa215366568

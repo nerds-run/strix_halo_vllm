@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `strix_halo_mode` | string | `"toolbox"` | Deployment mode: `toolbox`, `service`, `both`, or `llamacpp` |
 | `strix_halo_image` | string | `"docker.io/kyuz0/vllm-therock-gfx1151@sha256:07022870…"` | Container image for vLLM, pinned by digest (vLLM 0.35.0, ROCm 10.0) |
+| `strix_halo_pull_image` | bool | `true` | Pull `strix_halo_image` during `host_prereqs` |
 | `strix_halo_toolbox_name` | string | `"vllm"` | Name of the toolbox container |
 | `strix_halo_target_user` | string | `"{{ ansible_user_id }}"` | User for rootless podman operations |
 | `strix_halo_require_devices` | bool | `true` | Fail if GPU device nodes are missing |
@@ -95,12 +96,13 @@ It sets `devices: ['/dev/dri', '/dev/kfd']` and `podman_args: ['--ipc=host']`, w
 | `llamacpp_legacy_mmap_flags` | bool | `false` | Which load flag to render, which has to follow the image: upstream b10875 removed `--no-mmap` / `-dio` and added `--load-mode`, and each side rejects the other's flag with `invalid argument`. `false` renders `--load-mode`; `true` renders `--no-mmap` (when `llamacpp_no_mmap`), for pre-b10875 images. Per-profile `legacy_mmap_flags` overrides |
 | `llamacpp_load_mode` | string | `"none"` | `--load-mode` value on b10875+ images: `none` (read into memory, no mmap — the old `--no-mmap`), `mmap`, `mlock`, `dio`, `auto`. Per-profile `load_mode` overrides |
 | `llamacpp_no_mmap` | bool | `true` | Render `--no-mmap`, on legacy images only (`legacy_mmap_flags: true`). Required for Strix Halo stability |
-| `llamacpp_batch_size` | int | `512` | Logical batch size for prompt processing (per-profile `batch_size` overrides) |
-| `llamacpp_ubatch_size` | int | `0` | Physical (micro) batch size. `0` lets llama-server pick (default 512). **`2048` is the measured gfx1151 prefill peak** (311 t/s vs 169 at 1024); 4096 regresses. Also sets the compute-buffer size (~14 GiB at 2048), which is the main non-weight memory cost — see [PERFORMANCE.md](PERFORMANCE.md#vulkan-specific-tuning) |
+| `llamacpp_batch_size` | int | `4096` | Logical batch size for prompt processing (per-profile `batch_size` overrides) |
+| `llamacpp_allow_unsupported` | bool | `false` | Deploy a profile even when it is marked unsupported |
+| `llamacpp_ubatch_size` | int | `2048` | Physical (micro) batch size. `0` lets llama-server pick (default 512). **`2048` is the measured gfx1151 prefill peak** (311 t/s vs 169 at 1024); 4096 regresses. Also sets the compute-buffer size (~14 GiB at 2048), which is the main non-weight memory cost — see [PERFORMANCE.md](PERFORMANCE.md#vulkan-specific-tuning) |
 | `llamacpp_thinking_enabled` | bool | `true` | Enable thinking/reasoning mode |
 | `llamacpp_log_disable` | bool | `true` | Pass `--log-disable` to llama-server (reduces log noise). Set `false` to stream per-request `prompt eval time` / `eval time` to the journal |
-| `llamacpp_cache_type_k` | string | `""` | KV cache key quantization (e.g. `q8_0`, `q4_0`) — per-profile `cache_type_k` overrides |
-| `llamacpp_cache_type_v` | string | `""` | KV cache value quantization — per-profile `cache_type_v` overrides |
+| `llamacpp_cache_type_k` | string | `"q8_0"` | KV cache key quantization (e.g. `q8_0`, `q4_0`) — per-profile `cache_type_k` overrides |
+| `llamacpp_cache_type_v` | string | `"q8_0"` | KV cache value quantization — per-profile `cache_type_v` overrides |
 | `llamacpp_env` | dict | `{}` | Extra container environment vars rendered as `Environment=KEY=VAL` in the Quadlet. Useful for Vulkan/driver knobs (e.g. `RADV_PERFTEST`) |
 | `llamacpp_extra_args` | list | `[]` | Additional llama-server CLI arguments (appended after any per-profile `extra_args`) |
 | `llamacpp_api_key_enabled` | bool | `false` | Require API key authentication |
@@ -115,7 +117,8 @@ Lemonade is a multi-model **router**, not a single-model server: one Quadlet uni
 |---|---|---|---|
 | `lemonade_enabled` | bool | `true` | Deploy and start the service |
 | `lemonade_version` | string | `"2026.50.10"` | Upstream version, used only in unit descriptions and output — the image digest is what actually pins it |
-| `lemonade_image` | string | `ghcr.io/lemonade-sdk/lemonade-server@sha256:7c780707...` | Container image, **pinned by digest**. Both `latest` and `vX.Y.Z` move. There is no rocm/vulkan image variant: backend binaries are fetched at run time, so the image is GPU-agnostic |
+| `lemonade_image` | string | `ghcr.io/lemonade-sdk/lemonade-server@sha256:070e51f3...` | Container image, **pinned by digest**. Both `latest` and `vX.Y.Z` move. There is no rocm/vulkan image variant: backend binaries are fetched at run time, so the image is GPU-agnostic |
+| `lemonade_slot_runtime_overhead_gib` | float | `2.5` | Memory a loaded model uses beyond weights, KV and prompt cache. Counted when a slot profile is checked against `lemonade_gtt_budget_gib` |
 | `lemonade_container_name` | string | `"lemonade-server"` | Quadlet unit and container name |
 | `lemonade_host` | string | `"0.0.0.0"` | Bind address passed to `lemond`. Must be `0.0.0.0` for `PublishPort` to reach it. Note that in 11.8.0 `--host` became an *ephemeral* override that no longer persists to `config.json` |
 | `lemonade_port` | int | `13305` | Host port published to the container's 13305 |
@@ -129,8 +132,9 @@ Lemonade is a multi-model **router**, not a single-model server: one Quadlet uni
 | `lemonade_backends` | list | `['llamacpp:rocm', 'llamacpp:vulkan']` | Installed with `lemonade backends install`. ROCm is Lemonade's own pin (b12973, TheRock ROCm 10.2.0); Vulkan is the upstream tag in `llamacpp.vulkan_bin`, which serves the Qwen4 models. `ds4:rocm` was deployed, measured and removed — see [PERFORMANCE](PERFORMANCE.md#lemonade-server-1180) |
 | `lemonade_config` | dict | `{enable_dgpu_gtt: true, llamacpp.backend: rocm, extra_models_dir: /models, telemetry.usage_log.enabled: true, llamacpp.vulkan_bin: b13435, global_timeout: 3600}` | Applied with `lemonade config set k=v`. Dotted keys map to nested JSON. **`enable_dgpu_gtt` is mandatory here** — see below. The usage log writes one JSON line per request (counts and timings, no prompt or reply text) to `<config dir>/usage/` |
 | `lemonade_models` | list | `['Qwen3.8-27B-GGUF']` | Models Lemonade **downloads**. Only put a model here when its catalog entry adds something the raw GGUF lacks — Qwen3.8-27B's declares the `mmproj` sidecar (vision) and the `mtp` label (speculative decoding), which is worth ~17 GB for vision plus roughly double the decode. Anything already under `llamacpp_model_dir` belongs in `lemonade_required_models` and costs nothing |
-| `lemonade_required_models` | list | the Kevletesteur DeepSeek-V4 quant | Models that must resolve in the catalog but are **not** downloaded — they arrive via `extra_models_dir`. Deploy fails if one is missing, which distinguishes a broken mount from a wrong name |
-| `lemonade_aliases` | dict | `{deepseek-v4: Kevletesteur_...}` | `alias: target` pairs bound with `lemonade alias add`. Auto-discovered `extra.*` names are derived from the directory, so they carry the uploader's handle and are unusable in a chat UI |
+| `lemonade_required_models` | list | `[]` | Models that must resolve in the catalog but are **not** downloaded — they arrive via `extra_models_dir`. Deploy fails if one is missing, which distinguishes a broken mount from a wrong name |
+| `lemonade_aliases` | dict | `{}` | `alias: target` pairs bound with `lemonade alias add`. Auto-discovered `extra.*` names are derived from the directory, so they carry the uploader's handle and are unusable in a chat UI |
+| `lemonade_retired_aliases` | list | `[deepseek-v4]` | Aliases from earlier versions of the role. A deploy removes them |
 | `lemonade_user_models` | list | the abliterated Qwen3.8-27B | Off-catalog `user.*` models Lemonade registers from a Hugging Face checkpoint and downloads. Keys: `name` (must start `user.`), `checkpoint` (`repo:file.gguf`), `mmproj` (a file in the same repo; needed for the `vision` label to mean anything), `labels` (`mtp` adds `--spec-type draft-mtp`), `alias`, and `slot_options` (apply the slot target's ctx/cache options, only for the same geometry). This is how an off-catalog model keeps vision and MTP; an `extra.*` entry has neither. Registered only when not yet downloaded, so to change a definition, `lemonade delete` the model first. Sampling defaults come from Lemonade's per-architecture table, not from here |
 | `lemonade_extra_models_host_dir` | string | `{{ llamacpp_model_dir }}` | Host GGUF tree bind-mounted **read-only** so both stacks share one copy. Empty string disables the mount |
 | `lemonade_extra_models_mount` | string | `"/models"` | Mount point inside the container; `extra_models_dir` points here |
@@ -154,7 +158,7 @@ Lemonade is a multi-model **router**, not a single-model server: one Quadlet uni
 
 Lemonade keeps downloads in HuggingFace cache layout and cannot read the flat `--local-dir` tree `llamacpp_service` builds, so without this every shared model is stored twice. The role bind-mounts `llamacpp_model_dir` read-only and points `extra_models_dir` at the mount, and everything already on disk becomes an `extra.*` model at no storage cost.
 
-This is what lets `deepseek-v4` be served by Lemonade at **17.08 tok/s with 0 GB added** — the same 2.90 bpw quant as the standalone profile, which is faster (21.7) since it moved to Vulkan.
+This is what let the retired `deepseek-v4` be served by Lemonade at **17.08 tok/s with 0 GB added** — the same 2.90 bpw quant as the standalone profile, which is faster (21.7) since it moved to Vulkan.
 
 Two practical notes:
 
@@ -174,6 +178,54 @@ Two things make this hard to diagnose:
 - **Only *streaming* backends are affected.** The check applies to backends that read the model from disk on demand — `ds4` — using `min_resident_gb` as the working set. Every llama.cpp model stays visible either way, so the symptom presents as a ds4-specific problem rather than a device-detection one.
 
 `disable_model_filtering: true` also makes it appear, but by turning off every size check; `enable_dgpu_gtt` fixes the arithmetic instead and is the right key.
+
+## libosmos Variables
+
+`mise run deploy:osmos` (playbook `osmos.yml`), independent of `strix_halo_mode`. One Quadlet per profile, all on the same port; starting one stops the others, Lemonade and llama.cpp.
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `osmos_enabled` | bool | `true` | Deploy the role |
+| `osmos_profile` | string | `nemochonk` | The profile a deploy starts: `nemochonk` or `deepseek` |
+| `osmos_start_on_boot` | bool | `true` | Start `osmos_profile` at login. Writes a drop-in that keeps Lemonade, llama.cpp and vLLM from starting there; `false` removes it |
+| `osmos_installed_profiles` | list | every profile | Profiles to download and install. Dropping one leaves its files on disk |
+| `osmos_port` | int | `8080` | Host port. The same as llama.cpp's, which cannot run at the same time |
+| `osmos_dir` | string | `"~/osmos"` | Models, configs, saved chats and the API key |
+| `osmos_api_key_enabled` | bool | `true` | Require a key. It is generated on the host once, in `<osmos_dir>/api.env` (0600) |
+| `osmos_network` | string | `osmos-internal` | Internal Podman network: the port works, the engine cannot reach the internet or the LAN |
+| `osmos_webui_sync` | bool | `true` | Add the connection, the key and per-model token counts to Open WebUI. Restarts it when something changed |
+| `osmos_webui_container` | string | `openwebui_container_name` | The container to configure |
+| `osmos_webui_tools` | list | `[web_search, code_interpreter, files, time]` | Open WebUI's built-in tools both models may use; the rest are switched off. `[]` is none, `null` leaves them alone. Web search and code also need their switch in the chat. A choice made in Open WebUI is kept |
+| `osmos_webui_token_line` | bool | `true` | Show tokens, speed and context use on every Open WebUI reply whose server reports them. The role turns that on for the osmos models. A global filter function; the text is a status line, so the model never reads it. Switched off under Admin Panel > Functions, it stays off |
+| `osmos_commit` | string | `b355dd54...` | libosmos commit to build (v0.35.5) |
+| `osmos_repo` | string | `https://github.com/mrsirg97-rgb/libosmos.git` | Source repository |
+| `osmos_base_image` | string | `docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0b...` | ROCm 10.2.0 build and runtime image, 23 GB |
+| `osmos_build_jobs` | int | `12` | Parallel compile jobs |
+| `osmos_image` | string | `localhost/osmos:<commit>-<base hash>-r1` | Tag of the local build. A new commit, base image or build revision means a new tag, and so a build |
+| `osmos_cpu_nap` | bool | `true` | Sleep while waiting for the GPU instead of holding one CPU core at 100%. About 14 °C cooler on the CPU and 3% slower. `false` is upstream's behaviour |
+| `osmos_conflicting_services` | list | Lemonade, llama.cpp, vLLM | Units that a start stops first |
+| `osmos_gtt_free_threshold_gib` | int | `30` | A start waits until less GPU memory than this is in use. Keep it above the System 1 model |
+| `osmos_gtt_wait_seconds` | int | `90` | How long to wait before starting anyway |
+| `osmos_ready_timeout` | int | `600` | Seconds a model may take to load |
+| `osmos_profiles` | dict | see defaults | Pinned files and engine config per profile |
+
+Keys under a profile's `config` go to the engine unchanged. The ones worth changing: `max_context`, `parallel` (chats at once) and `fill_gib` (RAM left free). Beside `config`, `reasoning_effort` (NemoChonk `low`, DeepSeek `none`, thinking off) is Open WebUI's default for that model; the engine's own is `high`. `max_tokens` is the engine's step size, **not** an answer limit: leave it at 4096. DeepSeek does not start above 8192, and 64000 cost NemoChonk 24 GB. An answer is only limited when the client sends `max_tokens` itself.
+
+## System 1 Variables
+
+A small decision model on llama.cpp's `/v1/systemone`. It stays loaded while the big models switch. Deployed by `deploy:osmos`.
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `system1_enabled` | bool | `true` | Deploy the role |
+| `system1_model` | string | `lightning-4b` | `lightning-4b` (0.2 s, ~7 GB) or `d3` (1 s, ~20 GB, more accurate) |
+| `system1_bind` | string | `"127.0.0.1"` | Address to listen on. The API has no key, so opening it to the LAN opens it to everyone there |
+| `system1_port` | int | `8092` | Host port |
+| `system1_dir` | string | `"~/osmos/models"` | Where the model files live |
+| `system1_image` | string | `docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:3978905c...` | llama.cpp b13441, the same pin as `llamacpp_image` |
+| `system1_ctx` | int | `16384` | Context size |
+| `system1_batch` | int | `4096` | Batch size. The whole prompt has to fit in it |
+| `system1_models` | dict | see defaults | Pinned file per model |
 
 ## Firewall Variables
 
@@ -204,6 +256,10 @@ The `verify` role is tagged `never` and runs on demand only (`mise run verify`).
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `verify_log_lines` | int | `50` | Journal lines to pull per service when reporting deployment status |
+| `verify_osmos_port` | int | `osmos_port` | Port checked for libosmos |
+| `verify_system1_host` | string | `system1_bind` | Address checked for System 1; `127.0.0.1` when it listens everywhere |
+| `verify_osmos_key_expected` | bool | `osmos_api_key_enabled` | Fail when libosmos answers without a key |
+| `verify_system1_port` | int | `system1_port` | Port checked for System 1 |
 
 ## Uninstall Variables
 

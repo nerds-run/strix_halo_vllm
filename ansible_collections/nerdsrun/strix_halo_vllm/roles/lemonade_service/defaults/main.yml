@@ -180,13 +180,18 @@ lemonade_models:
 # they come from extra_models_dir, already on disk for llamacpp_service.
 # Deploy fails if one is missing, which is the signal that the mount or the
 # memory-pool filter is wrong rather than the name.
-lemonade_required_models:
-  - Kevletesteur_DeepSeek-V4-Flash-0731-StrixHalo-Verified-GGUF
+# Empty since 2026-12: DeepSeek V4 was the only one, and osmos_service now
+# serves its successor, V4.1.
+lemonade_required_models: []
 
 # Friendly aliases for the auto-generated extra.* names, which are derived
 # from the directory and are unusable in a chat UI.
-lemonade_aliases:
-  deepseek-v4: Kevletesteur_DeepSeek-V4-Flash-0731-StrixHalo-Verified-GGUF
+lemonade_aliases: {}
+
+# Aliases that earlier versions of this role created and that point at
+# nothing now. A deploy removes them.
+lemonade_retired_aliases:
+  - deepseek-v4
 
 # Custom user.* models: a Hugging Face checkpoint Lemonade registers into
 # user_models.json (in the lemonade-config volume, so it survives a container

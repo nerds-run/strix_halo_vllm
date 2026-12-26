@@ -745,3 +745,39 @@ podman exec lemonade-server lemonade backends --all | grep ds4
 ### Saving per-model options returns 403 `admin_required`
 
 From 2026.49, `llamacpp_args` and `merge_args` in `POST /api/v1/models/{id}/options` need admin authorization, but only when `LEMONADE_ADMIN_API_KEY` is set. Measured on v2026.50.10: with no key, or with `lemonade_api_key` alone, the POST returns 200. Once an admin key exists, the API-key bearer gets 403 `admin_required` and only the admin bearer works. This role sets no admin key. If you add one, the options POST in the deploy and `lemonade_slots.yml` must send it.
+
+## libosmos (`deploy:osmos`)
+
+```bash
+systemctl --user status osmos-nemochonk        # or osmos-deepseek
+journalctl --user -u osmos-nemochonk -n 50
+systemctl --user reset-failed osmos-nemochonk  # after repeated failures
+```
+
+### 401 `missing or invalid API key`
+
+Every path except `/health` needs the key: `Authorization: Bearer <key>`, from `~/osmos/api.env` on the host. To change it, delete that file, deploy again, then restart the unit so the engine reads the new one.
+
+### The model is missing from Open WebUI
+
+Open WebUI keeps its connections in its database, which wins over its environment variables. `deploy:osmos` edits that database, but only if the container is running and has an admin account. Create the account and deploy again. Only the model that is on the GPU is listed.
+
+### An answer stops in the middle, or is empty
+
+The client limited it. The engine has no answer limit of its own, but a request's `max_tokens` covers thinking and answer together. In Open WebUI, clear Max Tokens in the chat controls, or set Reasoning Effort to `low`.
+
+### A model calls the same tool over and over
+
+The engine logs `loop stuck` and counts it in `osmos_loop_stuck_total`, but does not stop it. Stop the reply in Open WebUI. DeepSeek with thinking off called Open WebUI's `write_todos` 305 times in one chat, so `osmos_webui_tools` leaves only web search, code, files and time on. If you chose the tools by hand under Workspace > Models, that choice is kept: turn Todos off there.
+
+### The token line is missing from a reply
+
+Every reply shows `1,240 tokens (360 thinking) · 57 tok/s · 12,419 in context`. A stopped reply reports no counts, so it has no line. If none has one, check that Token line is on under Admin Panel > Functions; the role does not switch it back on. For totals since the engine started, run `mise run model:stats`.
+
+### DeepSeek exits with `no weights, or layers, a context or a step it cannot run`
+
+`max_tokens` in its `config` is above 8192. That is the engine's step size, not the answer length.
+
+### Two units fight over the GPU at login
+
+Every GPU stack asks to start at login. With `osmos_start_on_boot: true` the role writes `10-osmos-boot.conf` drop-ins that stop the others. Quadlet units cannot be disabled with `systemctl disable`.

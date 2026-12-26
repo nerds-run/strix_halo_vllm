@@ -1,0 +1,228 @@
+---
+# ==========================================================================
+# osmos_service - build the engine, fetch the models, install the units
+# ==========================================================================
+- name: Deploy osmos
+  when: osmos_enabled | bool
+  become: false
+  tags:
+    - osmos
+  block:
+    - name: Check the selected profile exists
+      ansible.builtin.assert:
+        that:
+          - osmos_profile in osmos_installed_profiles
+          - osmos_installed_profiles | difference(osmos_profiles.keys() | list) | length == 0
+        fail_msg: "osmos_profile must be one of {{ osmos_installed_profiles | join(', ') }}"
+
+    # expanduser would run on the controller, whose home may differ.
+    - name: Resolve the osmos directory on the managed host
+      ansible.builtin.set_fact:
+        osmos_service_dir: "{{ osmos_dir | regex_replace('^~', ansible_facts['user_dir']) }}"
+
+    - name: Create the osmos directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ osmos_service_dir }}/bin"
+        - "{{ osmos_service_dir }}/build"
+        - "{{ osmos_service_dir }}/config"
+        - "{{ osmos_service_dir }}/models"
+        - "{{ osmos_service_dir }}/state/home"
+        - "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+
+    - name: Install the helper scripts
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ osmos_service_dir }}/bin/{{ item }}"
+        mode: "0755"
+      loop:
+        - fetch.sh
+        - wait-gpu.sh
+
+    # ---- engine ---------------------------------------------------------
+    - name: Copy the engine Containerfile and patch
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ osmos_service_dir }}/build/{{ item }}"
+        mode: "0644"
+      loop:
+        - Containerfile
+        - nap.patch
+
+    # The tag carries everything the build depends on, so an existing image is the right one.
+    - name: Check whether this engine build exists
+      ansible.builtin.command:
+        cmd: "podman image exists {{ osmos_image }}"
+      register: osmos_service_image
+      changed_when: false
+      failed_when: osmos_service_image.rc not in [0, 1]
+
+    - name: Build the engine (about 10 minutes plus a 23 GB base image)
+      ansible.builtin.command:
+        cmd: >-
+          podman build -t {{ osmos_image }}
+          --build-arg BASE={{ osmos_base_image }}
+          --build-arg REPO={{ osmos_repo }}
+          --build-arg COMMIT={{ osmos_commit }}
+          --build-arg JOBS={{ osmos_build_jobs }}
+          {{ osmos_service_dir }}/build
+      when: osmos_service_image.rc == 1
+      changed_when: true
+      async: 7200
+      poll: 15
+
+    # ---- models ---------------------------------------------------------
+    - name: Fetch the model files
+      ansible.builtin.include_tasks: fetch.yml
+      loop: "{{ osmos_installed_profiles }}"
+      loop_control:
+        loop_var: osmos_name
+
+    - name: Write the engine configs
+      ansible.builtin.copy:
+        content: "{{ osmos_service_config | to_nice_json }}\n"
+        dest: "{{ osmos_service_dir }}/config/{{ osmos_name }}.json"
+        mode: "0644"
+      loop: "{{ osmos_installed_profiles }}"
+      loop_control:
+        loop_var: osmos_name
+      vars:
+        osmos_service_state: "{{ osmos_service_dir }}/state/{{ osmos_name }}"
+        osmos_service_config: >-
+          {{ {'pack': osmos_profiles[osmos_name].pack, 'title': osmos_profiles[osmos_name].title,
+              'slots': {'dir': osmos_service_state}}
+             | combine(osmos_profiles[osmos_name].config | to_json
+                       | replace('{models}', osmos_service_dir ~ '/models') | from_json) }}
+      register: osmos_service_configs
+
+    - name: Create the saved-chat directories
+      ansible.builtin.file:
+        path: "{{ osmos_service_dir }}/state/{{ osmos_name }}"
+        state: directory
+        mode: "0700"
+      loop: "{{ osmos_installed_profiles }}"
+      loop_control:
+        loop_var: osmos_name
+
+    # ---- API key --------------------------------------------------------
+    - name: Generate the API key once
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          umask 077
+          printf 'OSMOS_API_KEY=%s\n' "$(head -c 24 /dev/urandom | base64 | tr '+/' '-_')" > {{ osmos_service_dir }}/api.env
+        creates: "{{ osmos_service_dir }}/api.env"
+        executable: /bin/bash
+      when: osmos_api_key_enabled | bool
+
+    - name: Read the API key
+      ansible.builtin.slurp:
+        src: "{{ osmos_service_dir }}/api.env"
+      register: osmos_service_key_file
+      no_log: true
+      when: osmos_api_key_enabled | bool
+
+    # ---- units ----------------------------------------------------------
+    - name: Check for the isolated network
+      ansible.builtin.command:
+        cmd: "podman network exists {{ osmos_network }}"
+      register: osmos_service_net
+      changed_when: false
+      failed_when: osmos_service_net.rc not in [0, 1]
+
+    - name: Create the isolated network
+      ansible.builtin.command:
+        cmd: "podman network create --internal {{ osmos_network }}"
+      when: osmos_service_net.rc == 1
+      changed_when: true
+
+    - name: Install the Quadlet units
+      ansible.builtin.template:
+        src: osmos.container.j2
+        dest: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/osmos-{{ osmos_name }}.container"
+        mode: "0600"
+      loop: "{{ osmos_installed_profiles }}"
+      loop_control:
+        loop_var: osmos_name
+      register: osmos_service_units
+      notify: Reload systemd user daemon for osmos
+
+    # A leftover unit could still start at login. Its weights stay.
+    - name: Find the installed osmos units
+      ansible.builtin.find:
+        paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+        patterns: "osmos-*.container"
+      register: osmos_service_found
+
+    - name: Stop the profiles that are no longer installed
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        scope: user
+      loop: "{{ osmos_service_dropped }}"
+      failed_when: false
+      vars: &dropped
+        osmos_service_dropped: >-
+          {{ osmos_service_found.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
+             | difference(osmos_installed_profiles | map('regex_replace', '^', 'osmos-')) }}
+
+    - name: Remove the units of those profiles
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/{{ item }}.container"
+        state: absent
+      loop: "{{ osmos_service_dropped }}"
+      vars: *dropped
+      notify: Reload systemd user daemon for osmos
+
+    # Every GPU stack is WantedBy=default.target. An empty WantedBy= in a
+    # drop-in clears the others, and removing it gives the boot back to them.
+    - name: Create the boot override directories
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/{{ item }}.container.d"
+        state: directory
+        mode: "0755"
+      loop: "{{ osmos_conflicting_services }}"
+      when: osmos_start_on_boot | bool
+
+    - name: Keep the other GPU stacks from starting at login
+      ansible.builtin.copy:
+        content: |
+          # Written by osmos_service: osmos-{{ osmos_profile }} starts at login instead.
+          [Install]
+          WantedBy=
+        dest: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/{{ item }}.container.d/10-osmos-boot.conf"
+        mode: "0644"
+      loop: "{{ osmos_conflicting_services }}"
+      when: osmos_start_on_boot | bool
+      notify: Reload systemd user daemon for osmos
+
+    - name: Give login start back to the other GPU stacks
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/{{ item }}.container.d/10-osmos-boot.conf"
+        state: absent
+      loop: "{{ osmos_conflicting_services }}"
+      when: not (osmos_start_on_boot | bool)
+      notify: Reload systemd user daemon for osmos
+
+    # Restart only for a change to the profile that is being served.
+    - name: Restart the active profile when its own files changed
+      ansible.builtin.debug:
+        msg: "osmos-{{ osmos_profile }} changed and will restart"
+      changed_when: true
+      notify: Restart the active osmos profile
+      when: >-
+        (osmos_service_units.results + osmos_service_configs.results)
+        | selectattr('osmos_name', 'eq', osmos_profile) | selectattr('changed') | list | length > 0
+
+    - name: Apply the unit changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start the selected profile
+      ansible.builtin.include_tasks: switch.yml
+
+    - name: Connect Open WebUI
+      ansible.builtin.include_tasks: webui.yml
+      when: osmos_webui_sync | bool

@@ -100,7 +100,7 @@ molecule test
 """
 
 [tasks."test:scripts"]
-description = "Unit-test the helper scripts (sweep, correctness scoring)"
+description = "Unit-test the helper scripts and check the docs against the role defaults"
 run = "python3 -m unittest discover -s scripts/tests -v"
 
 [tasks."test:correctness"]
@@ -145,7 +145,7 @@ description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmF
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38-fp4"
 
 [tasks."deploy:llamacpp:deepseek-v4"]
-description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
+description = "RETIRED (re-downloads ~97 GB; use deploy:osmos) — llama.cpp deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=deepseek-v4"
 
 [tasks."deploy:llamacpp:nemotron"]
@@ -187,6 +187,26 @@ run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVE
 [tasks."lemonade:slots:3"]
 description = "Lemonade: 3 slot(s) x 262144 ctx (triple profile)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVENTORY -e lemonade_slot_profile=triple"
+
+[tasks."deploy:osmos"]
+description = "Deploy libosmos: NemoChonk Nano 95B (default) and DeepSeek V4.1 Flash, plus the System 1 decision model"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/osmos.yml -i $INVENTORY"
+
+[tasks."model:chunk"]
+description = "Put NemoChonk Nano 95B on the GPU"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=nemochonk"
+
+[tasks."model:deepseek"]
+description = "Put DeepSeek V4.1 Flash on the GPU"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=deepseek"
+
+[tasks."model:qwen4"]
+description = "Put Lemonade (qwen4 and the rest) back on the GPU"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=lemonade"
+
+[tasks."model:stats"]
+description = "Tokens, speed, chats, memory and heat of the osmos model on the GPU"
+run = "SSH_AUTH_SOCK= python3 scripts/model_stats.py"
 
 [tasks."deploy:all"]
 description = "Run full deployment (toolbox + service + all components)"
@@ -297,5 +317,5 @@ fi
 """
 
 [tasks."deploy:lemonade"]
-description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen3.8-27B, its abliterated twin, DeepSeek-V4-Flash)"
+description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen4-35B-A3B, Qwen3.8-27B and their abliterated twins)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade.yml -i $INVENTORY"
