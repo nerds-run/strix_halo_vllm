@@ -6,11 +6,13 @@ ARG REPO
 ARG COMMIT
 ARG JOBS=8
 RUN command -v git >/dev/null || { apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*; }
+COPY nap.patch /opt/nap.patch
 # The submodule (libevt) is pinned by the commit it is checked out from.
 RUN git init -q /opt/libosmos && cd /opt/libosmos \
  && git fetch -q --depth 1 "${REPO}" "${COMMIT}" && git checkout -q FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = "${COMMIT}" \
  && git submodule -q update --init --depth 1 \
+ && git apply /opt/nap.patch \
  && make -j"${JOBS}" serve api && rm -rf .git
 WORKDIR /opt/libosmos
 ENTRYPOINT ["/opt/libosmos/bin/osmos-api"]

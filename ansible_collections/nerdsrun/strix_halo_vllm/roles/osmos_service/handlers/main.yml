@@ -5,6 +5,14 @@
     scope: user
   become: false
 
+- name: Clear the start limit of the active osmos profile  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "systemctl --user reset-failed osmos-{{ osmos_profile }}"
+  changed_when: false
+  failed_when: false
+  become: false
+  listen: Restart the active osmos profile
+
 # Only the active profile: starting another would throw this one off the GPU.
 - name: Restart the active osmos profile
   ansible.builtin.systemd:

@@ -38,6 +38,7 @@ Volume={{ home }}/config:{{ home }}/config:ro
 # Saved chats, and the sizing cache the engine keeps under $HOME.
 Volume={{ home }}/state:{{ home }}/state
 Environment=HOME={{ home }}/state/home
+Environment=OSMOS_NAP={{ 1 if osmos_cpu_nap | bool else 0 }}
 {% if osmos_api_key_enabled | bool %}
 EnvironmentFile={{ home }}/api.env
 {% endif %}

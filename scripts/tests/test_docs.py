@@ -1,5 +1,6 @@
 """The docs have to match the repo: every role default, digest and task."""
 
+import hashlib
 import pathlib
 import re
 import unittest
@@ -41,6 +42,19 @@ class Docs(unittest.TestCase):
             for t in re.findall(r"mise run ([a-z][\w-]*(?::[\w-]+)*)(?![\w:*-])", f.read_text()):
                 used.setdefault(t, f.name)
         self.assertEqual({t: f for t, f in used.items() if t not in tasks}, {})
+
+    def test_engine_build_and_image_tag_change_together(self):
+        """An existing tag is never rebuilt, so an edited build under the old tag would not arrive."""
+        role = COLL / "roles/osmos_service"
+        tag = re.search(r'^osmos_image: ".*-(r\d+)"', (role / "defaults/main.yml").read_text(), re.M)[1]
+        build = b"".join((role / "files" / name).read_bytes() for name in ("Containerfile", "nap.patch"))
+        self.assertEqual((tag, hashlib.sha256(build).hexdigest()), ("r1", "561e0977f1dcecac858578f3f00c7fffecd0140add0df5002eec346183081763"))
+
+    def test_playbook_vars_do_not_refer_to_themselves(self):
+        """foo: "{{ foo | default(x) }}" is a template loop, fatal at the first use."""
+        bad = [f"{f.name}: {m[1]}" for f in COLL.glob("playbooks/**/*.yml")
+               for m in re.finditer(r"^ {4}(\w+): .*\{\{[^}]*(?<![\w.])\1(?!\w)", f.read_text(), re.M)]
+        self.assertEqual(bad, [])
 
     def test_health_checks_avoid_localhost(self):
         """localhost is ::1 first on Fedora, and the containers listen on IPv4."""

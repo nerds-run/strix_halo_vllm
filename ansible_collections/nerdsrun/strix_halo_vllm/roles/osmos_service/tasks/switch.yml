@@ -1,6 +1,15 @@
 ---
 # Start osmos_profile and wait until it answers. systemd stops whatever else
-# has the GPU (Conflicts=). Also the entry point of playbooks/osmos_switch.yml.
+# has the GPU (Conflicts=). Also the entry point of playbooks/model_switch.yml.
+#
+# Earlier failures, and quick switches, count towards the start limit.
+- name: "Clear the start limit of osmos-{{ osmos_profile }}"  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "systemctl --user reset-failed osmos-{{ osmos_profile }}"
+  changed_when: false
+  failed_when: false
+  become: false
+
 - name: "Start osmos-{{ osmos_profile }}"
   ansible.builtin.systemd:
     name: "osmos-{{ osmos_profile }}"

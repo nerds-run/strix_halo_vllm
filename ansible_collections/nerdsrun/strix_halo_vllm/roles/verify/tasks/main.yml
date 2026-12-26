@@ -343,16 +343,30 @@
 # ==================================================================
 # libosmos and System 1 (checked when installed, whatever the mode)
 # ==================================================================
-- name: Find the running osmos profile and the System 1 unit  # noqa: command-instead-of-module
-  ansible.builtin.command:
-    cmd: "systemctl --user list-units --state=active --plain --no-legend osmos-*.service system1-server.service"
+# "unit state" per installed unit. An inactive osmos unit is normal: only one
+# model has the GPU.
+- name: Read the state of the installed osmos and System 1 units  # noqa: command-instead-of-module
+  ansible.builtin.shell:
+    cmd: |
+      cd ~/.config/containers/systemd 2>/dev/null || exit 0
+      for f in osmos-*.container system1-server.container; do
+        [ -e "$f" ] && echo "${f%.container} $(systemctl --user show -P ActiveState "${f%.container}")"
+      done
+      true
+    executable: /bin/bash
   become: false
   register: verify_osmos_units
   changed_when: false
   failed_when: false
 
+- name: Record osmos units that failed or keep restarting
+  ansible.builtin.set_fact:
+    verify_results: >-
+      {{ verify_results + [{'check': 'libosmos unit', 'passed': false, 'detail': item}] }}
+  loop: "{{ verify_osmos_units.stdout_lines | default([]) | select('match', 'osmos-\\S+ (failed|activating)$') | list }}"
+
 - name: Libosmos verification
-  when: verify_osmos_units.stdout is search('osmos-[a-z0-9-]+\.service')
+  when: verify_osmos_units.stdout | default('') is search('osmos-[a-z0-9-]+ active')
   block:
     - name: Check libosmos health
       ansible.builtin.uri:
@@ -373,17 +387,17 @@
           {{ verify_results + [
             {'check': 'libosmos health',
              'passed': verify_osmos_health.status | default(0) == 200,
-             'detail': verify_osmos_units.stdout | regex_search('osmos-[a-z0-9-]+')},
+             'detail': verify_osmos_units.stdout | regex_search('osmos-[a-z0-9-]+(?= active)')},
             {'check': 'libosmos requires its API key',
              'passed': (verify_osmos_auth.status | default(0) == 401) or not (verify_osmos_key_expected | bool),
              'detail': 'HTTP ' ~ (verify_osmos_auth.status | default('none')) ~ ' without a key'}] }}
 
 - name: System 1 verification
-  when: "'system1-server.service' in verify_osmos_units.stdout"
+  when: "'system1-server' in verify_osmos_units.stdout | default('')"
   block:
     - name: Check System 1 health
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ verify_system1_port }}/health"
+        url: "http://{{ verify_system1_host }}:{{ verify_system1_port }}/health"
       register: verify_system1_health
       failed_when: false
 

@@ -65,6 +65,7 @@
         | reject('in', item.value) | list | length == 0
       - ('WantedBy=' in item.value) == (item.key == osmos_profile)
       - "'Network=' ~ osmos_network in item.value"
+      - "'OSMOS_NAP=1' in item.value"
       - "'EnvironmentFile=/home/test/osmos/api.env' in item.value"
       - "'OSMOS_API_KEY' not in item.value"
   loop: "{{ osmos_rendered | dict2items }}"

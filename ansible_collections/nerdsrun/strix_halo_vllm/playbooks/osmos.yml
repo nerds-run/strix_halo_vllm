@@ -2,11 +2,17 @@
 - name: Deploy the libosmos models and the System 1 decision model
   hosts: all
   gather_facts: true
+  vars:
+    strix_halo_pull_image: false  # the vLLM image, which nothing here uses
 
   roles:
     - role: nerdsrun.strix_halo_vllm.host_prereqs
       tags:
         - prereqs
+    # Off unless strix_halo_kernel_args_enabled is set.
+    - role: nerdsrun.strix_halo_vllm.kernel_tuning
+      tags:
+        - kernel
     - role: nerdsrun.strix_halo_vllm.gpu_tuning
       tags:
         - gpu

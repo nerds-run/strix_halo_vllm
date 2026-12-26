@@ -196,12 +196,13 @@ Two things make this hard to diagnose:
 | `osmos_webui_sync` | bool | `true` | Add the connection, the key and per-model token counts to Open WebUI. Restarts it when something changed |
 | `osmos_webui_container` | string | `openwebui_container_name` | The container to configure |
 | `osmos_webui_tools` | list | `[web_search, code_interpreter, files, time]` | Open WebUI's built-in tools both models may use; the rest are switched off. `[]` is none, `null` leaves them alone. Web search and code also need their switch in the chat. A choice made in Open WebUI is kept |
-| `osmos_webui_token_line` | bool | `true` | Show tokens, speed and context use on every Open WebUI reply, from any model. A global filter function; the text is a status line, so the model never reads it. Switched off under Admin Panel > Functions, it stays off |
+| `osmos_webui_token_line` | bool | `true` | Show tokens, speed and context use on every Open WebUI reply whose server reports them. The role turns that on for the osmos models. A global filter function; the text is a status line, so the model never reads it. Switched off under Admin Panel > Functions, it stays off |
 | `osmos_commit` | string | `b355dd54...` | libosmos commit to build (v0.35.5) |
 | `osmos_repo` | string | `https://github.com/mrsirg97-rgb/libosmos.git` | Source repository |
 | `osmos_base_image` | string | `docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0b...` | ROCm 10.2.0 build and runtime image, 23 GB |
 | `osmos_build_jobs` | int | `12` | Parallel compile jobs |
-| `osmos_image` | string | `localhost/osmos:<commit>` | Tag of the local build. A new commit means a new tag, and so a build |
+| `osmos_image` | string | `localhost/osmos:<commit>-<base hash>-r1` | Tag of the local build. A new commit, base image or build revision means a new tag, and so a build |
+| `osmos_cpu_nap` | bool | `true` | Sleep while waiting for the GPU instead of holding one CPU core at 100%. About 14 °C cooler on the CPU and 3% slower. `false` is upstream's behaviour |
 | `osmos_conflicting_services` | list | Lemonade, llama.cpp, vLLM | Units that a start stops first |
 | `osmos_gtt_free_threshold_gib` | int | `30` | A start waits until less GPU memory than this is in use. Keep it above the System 1 model |
 | `osmos_gtt_wait_seconds` | int | `90` | How long to wait before starting anyway |
@@ -256,6 +257,7 @@ The `verify` role is tagged `never` and runs on demand only (`mise run verify`).
 |---|---|---|---|
 | `verify_log_lines` | int | `50` | Journal lines to pull per service when reporting deployment status |
 | `verify_osmos_port` | int | `osmos_port` | Port checked for libosmos |
+| `verify_system1_host` | string | `system1_bind` | Address checked for System 1; `127.0.0.1` when it listens everywhere |
 | `verify_osmos_key_expected` | bool | `osmos_api_key_enabled` | Fail when libosmos answers without a key |
 | `verify_system1_port` | int | `system1_port` | Port checked for System 1 |
 

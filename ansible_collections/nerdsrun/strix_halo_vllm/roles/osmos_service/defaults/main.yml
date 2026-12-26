@@ -24,7 +24,11 @@ osmos_commit: "b355dd54c791ee381acc7af85a9c0b2aecfbbab2"  # v0.35.5
 osmos_repo: "https://github.com/mrsirg97-rgb/libosmos.git"
 osmos_base_image: "docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0ba1bc4aba31f81ab11fe576c43daa7f2c7f42bac7baaa4d2f75273f86"
 osmos_build_jobs: 12
-osmos_image: "localhost/osmos:{{ osmos_commit[:12] }}"
+osmos_image: "localhost/osmos:{{ osmos_commit[:12] }}-{{ (osmos_base_image | hash('sha256'))[:6] }}-r1"  # -rN: raise it with files/Containerfile or nap.patch
+# Sleep while waiting for the GPU. Upstream polls, which holds one core at 100%
+# for as long as the model writes. Same text and about 14 C cooler on the CPU,
+# for about 3% less speed. files/nap.patch adds the switch; false is upstream.
+osmos_cpu_nap: true
 
 # ---- API key --------------------------------------------------------------
 # Generated on the host at first deploy (0600) and handed to Open WebUI.
@@ -56,8 +60,8 @@ osmos_webui_container: "{{ openwebui_container_name | default('open-webui') }}"
 # write_todos 305 times in one chat. Web search and code also need their switch
 # in the chat. null leaves the tools alone; a choice made in Open WebUI is kept.
 osmos_webui_tools: [web_search, code_interpreter, files, time]
-# Tokens, speed and context use on every reply, from any model. Not part of the
-# reply's text, so the model never reads it. false removes it.
+# Tokens, speed and context use on every reply whose server reports them. Not part of
+# the reply's text, so the model never reads it. false removes it.
 osmos_webui_token_line: true
 
 # ---- profiles -------------------------------------------------------------

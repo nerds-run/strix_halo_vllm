@@ -27,6 +27,20 @@
         mode: "0644"
         timeout: 60
 
+    # Before the unit starts, or the download counts against its start timeout.
+    - name: Check for the image
+      ansible.builtin.command:
+        cmd: "podman image exists {{ system1_image }}"
+      register: system1_service_image
+      changed_when: false
+      failed_when: system1_service_image.rc not in [0, 1]
+
+    - name: Pull the image
+      ansible.builtin.command:
+        cmd: "podman pull {{ system1_image }}"
+      when: system1_service_image.rc == 1
+      changed_when: true
+
     - name: Install the Quadlet unit
       ansible.builtin.template:
         src: system1-server.container.j2
@@ -47,7 +61,7 @@
 
     - name: Wait for the decision model to load
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ system1_port }}/health"
+        url: "http://{{ '127.0.0.1' if system1_bind == '0.0.0.0' else system1_bind }}:{{ system1_port }}/health"
         status_code: 200
       register: system1_service_health
       until: system1_service_health.status == 200

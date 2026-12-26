@@ -43,13 +43,16 @@
         - wait-gpu.sh
 
     # ---- engine ---------------------------------------------------------
-    - name: Copy the engine Containerfile
+    - name: Copy the engine Containerfile and patch
       ansible.builtin.copy:
-        src: Containerfile
-        dest: "{{ osmos_service_dir }}/build/Containerfile"
+        src: "{{ item }}"
+        dest: "{{ osmos_service_dir }}/build/{{ item }}"
         mode: "0644"
+      loop:
+        - Containerfile
+        - nap.patch
 
-    # The tag carries the commit, so an existing image is the right one.
+    # The tag carries everything the build depends on, so an existing image is the right one.
     - name: Check whether this engine build exists
       ansible.builtin.command:
         cmd: "podman image exists {{ osmos_image }}"
@@ -145,6 +148,33 @@
       loop_control:
         loop_var: osmos_name
       register: osmos_service_units
+      notify: Reload systemd user daemon for osmos
+
+    # A leftover unit could still start at login. Its weights stay.
+    - name: Find the installed osmos units
+      ansible.builtin.find:
+        paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+        patterns: "osmos-*.container"
+      register: osmos_service_found
+
+    - name: Stop the profiles that are no longer installed
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        scope: user
+      loop: "{{ osmos_service_dropped }}"
+      failed_when: false
+      vars: &dropped
+        osmos_service_dropped: >-
+          {{ osmos_service_found.files | map(attribute='path') | map('basename') | map('splitext') | map('first')
+             | difference(osmos_installed_profiles | map('regex_replace', '^', 'osmos-')) }}
+
+    - name: Remove the units of those profiles
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd/{{ item }}.container"
+        state: absent
+      loop: "{{ osmos_service_dropped }}"
+      vars: *dropped
       notify: Reload systemd user daemon for osmos
 
     # Every GPU stack is WantedBy=default.target. An empty WantedBy= in a

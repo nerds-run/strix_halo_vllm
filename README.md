@@ -185,17 +185,18 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 | Profile | Model | Disk | Speed | Hard tests | Switch to it |
 |---|---|---|---|---|---|
 | `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~50 tok/s | 21/22, none wrong | `mise run model:chunk` |
-| `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~40-47 tok/s | 21/22, one wrong | `mise run model:deepseek` |
+| `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~22-37 tok/s | 21/22, one wrong | `mise run model:deepseek` |
 
 `mise run model:qwen4` gives the GPU back to Lemonade. `mise run model:stats` shows what the model is doing.
 
-- **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. DeepSeek is tested to 803K, NemoChonk to about 82K so far.
+- **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. Both answered every question at about 800K tokens.
 - **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically, and shows tokens and speed on every reply.
 - **For coding, use an agent such as [opencode](#coding-with-opencode)** rather than the chat: it can build, test and fix.
 - **The engine has no network access** beyond its published port.
+- **Saved prompt caches** in `~/osmos/state` make a returning chat start fast. The engine limits them to 16 GB per model and 7 days.
 - **System 1**: a 4B decision model runs beside whichever big model is loaded, on `127.0.0.1:8092`. It returns typed answers with probabilities in about 0.2 s.
 
-NemoChonk's license needs a commercial agreement to sell the model as a service, or above $1B revenue. Measurements: [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#libosmos-nemochonk-nano-and-deepseek-v41-measured-2026-12-2223).
+NemoChonk's license needs a commercial agreement to sell the model as a service, or above $1B revenue. Measurements: [PERFORMANCE.md](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#libosmos-nemochonk-nano-and-deepseek-v41-measured-december-2026).
 
 ### Coding with opencode
 
