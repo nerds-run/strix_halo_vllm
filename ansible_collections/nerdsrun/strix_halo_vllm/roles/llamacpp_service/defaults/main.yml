@@ -13,15 +13,19 @@
 # and no log line — the only symptom was slower inference. Pinning makes the
 # build a deliberate choice rather than a function of when you last deployed.
 #
-# Digest below == llama.cpp build 10400, which every benchmark in
-# docs/PERFORMANCE.md was measured against.
+# Digest below == llama.cpp build 13441 (commit 6a56d78b9, the
+# vulkan-radv_20261217T202712 push; multi-arch index digest). The previous pin,
+# build 10400, is what the older docs/PERFORMANCE.md tables were measured on —
+# it is tagged on the box as localhost/pin/vulkan-radv:b10400 for rollback.
+# b13441 is past b10875, so it takes --load-mode, not --no-mmap / -dio (see
+# llamacpp_legacy_mmap_flags below).
 #
 # To move to a newer build:
 #   1. podman pull docker.io/kyuz0/amd-strix-halo-toolboxes:vulkan-radv
 #   2. podman inspect ...:vulkan-radv --format '{{.Digest}}'
 #   3. update the digest here, then RE-BENCHMARK — batch/ubatch optima and
 #      absolute throughput both move between builds.
-llamacpp_image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:41f76c4c9b58353fbb4258bb5ec7e089f3f8494c10d07190ef061a147dd7c8ad"
+llamacpp_image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:3978905ca002a0888e814886e33d7fca612c5393d83707a29f4f5f5dc96483b2"
 llamacpp_container_name: "llamacpp-server"
 llamacpp_enabled: true
 llamacpp_host: "0.0.0.0"
@@ -30,14 +34,20 @@ llamacpp_port: 8080
 # --------------------------------------------------------------------------
 # Model profiles — select with llamacpp_model_profile
 # --------------------------------------------------------------------------
-# big:      Qwen3.5-122B-A10B — most powerful, reasoning/vision/coding (~77GB, ~22 tok/s)
+# RETIRED 2026-12 — weights deleted from the box; the profiles stay so they
+# can come back (deploying one re-downloads its GGUF). Superseded by qwen4
+# (big's and fast's role) and by qwen4/coder-next (coder's):
+# big:      Qwen3.5-122B-A10B — reasoning/vision/coding (~77GB, ~22 tok/s)
 # coder:    Qwen3-Coder-30B-A3B — coding specialist, tool-use, agentic (~20GB, ~55-65 tok/s)
 # fast:     Qwen3.5-35B-A3B — fast reasoning/vision/coding (~20GB, ~50-55 tok/s)
+# qwen4:    Qwen4-35B-A3B — THE DEFAULT. MoE 35B / 3B active, native VLM,
+#           built-in MTP, 1M native ctx (~37GB at UD-Q4_K_XL incl. the 11.5GB
+#           per-layer n-gram "engram" table). Needs build >= 13006 (b13441 ok).
 # qwen38:   Qwen3.8-27B — DENSE 27B, native VLM, 262K ctx (~16GB at UD-Q4_K_XL)
 #           Capability/vision tier, NOT a speed tier — dense weights on a
 #           bandwidth-bound APU. Arch is dense `qwen35`, runs on build 10400.
 # deepseek-v4: DeepSeek-V4-Flash-0731 — 284B MoE / 13B active, ~103GB at 2.90bpw.
-#           Capability flagship. ROCm/HIP + DSpark speculative decoding.
+#           Capability flagship. Default Vulkan image, 21.7 tok/s, full 1M ctx.
 # qwen38-fp4: Qwen3.8-27B on ROCmFP4 + tuned MTP — the SPEED variant of qwen38.
 #           Trades the 262K window and the upstream image for ~2.4x decode via
 #           speculative decoding. Requires the ROCmFPX llama.cpp fork.
@@ -60,19 +70,15 @@ llamacpp_port: 8080
 # minimax:  MiniMax-M2.7 — 229B MoE / 10B active, long-context agentic + reasoning (~108GB)
 #           WARNING: ~108GB at UD-IQ4_XS — tightest fit on 128GB, do not run alongside other models
 #           NOTE: Vulkan backend only — do NOT use CUDA 13.2 (produces gibberish per Unsloth docs)
-# glm5:     GLM-5.3-Flash (glm5next arch) — 320B MoE / 18B active, ~109GB at UD-Q2_K_XL.
-#           EXPERIMENTAL, more so than any other profile here: glm5next is an
-#           unmerged upstream draft (ggml-org/llama.cpp#27752 / #27754, neither
-#           with ROCm/HIP work), so this profile builds its OWN container image
-#           from a third party's integration branch rather than pulling a
-#           published tag. See the profile body and
-#           roles/llamacpp_service/files/glm5next-mtp/Containerfile for the
-#           compatibility verification this rests on. Native MTP (the model's
-#           own NextN head, no separate draft repo) ships commented out —
-#           bring the baseline up first, per the profile's staged rollout notes.
-llamacpp_model_profile: "big"
+# glm5:     GLM-5.3-Flash (glm5-next arch) — 320B MoE / 18B active, ~109GB at UD-Q2_K_XL.
+#           Mainline llama.cpp on the default Vulkan image since 2026-12 (it
+#           built its own ROCm image from an unmerged draft before). ctx 32768,
+#           built-in MTP, 32.2 tok/s.
+#           WARNING: ~109GB — do not run alongside other models.
+llamacpp_model_profile: "qwen4"
 
 llamacpp_model_profiles:
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~72 GB).
   big:
     repo: "unsloth/Qwen3.5-122B-A10B-GGUF"
     file: "UD-Q4_K_XL/Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf"
@@ -84,6 +90,7 @@ llamacpp_model_profiles:
     min_p: 0.0
     jinja: false
     repeat_penalty: 0
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~33 GB).
   coder:
     repo: "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF"
     file: "UD-Q4_K_XL/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf"
@@ -95,6 +102,7 @@ llamacpp_model_profiles:
     min_p: 0.0
     jinja: true
     repeat_penalty: 1.05
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~21 GB).
   fast:
     repo: "unsloth/Qwen3.5-35B-A3B-GGUF"
     file: "UD-Q4_K_XL/Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf"
@@ -106,6 +114,59 @@ llamacpp_model_profiles:
     min_p: 0.0
     jinja: true
     repeat_penalty: 1.05
+  # Qwen4-35B-A3B: MoE (35B total / 3B active), hybrid linear + sparse
+  # attention, vision encoder, one built-in MTP layer, 1M native context.
+  # The quant is TWO files: -00001 holds the model (24.7 GB) and -00002 only
+  # the per-layer n-gram embedding table `per_layer_token_embd` (the
+  # "engram", 128 x 160M values, 11.5 GB at IQ4_NL). llama.cpp loads the
+  # second split automatically from the first.
+  #
+  # Load: the engram is read one row per token per layer, so it does not need
+  # to be resident. `--lazy-mode on` reads its rows from the file on demand
+  # instead of uploading 11.5 GB, and requires mmap — hence load_mode: mmap on
+  # this profile only (every other profile reads weights in with `none`).
+  # Fallback if mmap misbehaves on this box: load_mode none plus
+  # `-ot per_layer_token_embd=CPU`, the unsloth card's own recipe.
+  #
+  # MTP: built into every quant (no draft file). The Dec 7 2026 MTP refresh
+  # raised acceptance on draft tokens 2 and 3 (0.49/0.16 -> 0.68/0.54), so
+  # unsloth recommends --spec-draft-n-max 2 or higher. Needs llama.cpp >= b13006
+  # for the MTP fixes; b13441 has them. Lemonade's b12973 does NOT, which is
+  # why this is a llamacpp profile and not (yet) a Lemonade model.
+  #
+  # Sampling: the card's thinking-mode set. Thinking is on by default
+  # (reasoning_effort=high, preserve_thinking on) via the embedded template.
+  qwen4:
+    repo: "unsloth/Qwen4-35B-A3B-GGUF"
+    file: "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+    mmproj_file: "mmproj-F16.gguf"
+    include:
+      - "UD-Q4_K_XL/*"
+      - "mmproj-F16.gguf"
+    ctx_size: 262144
+    # One slot, like every hybrid profile here: concurrent sequences on a
+    # recurrent arch cannot share a weight read, so a second slot collapses
+    # decode instead of adding throughput. b13441 defaults to 4 slots over a
+    # unified KV pool, so an unset value is not 1.
+    parallel_slots: 1
+    temp: 1.0
+    top_p: 0.95
+    top_k: 20
+    min_p: 0.0
+    jinja: true
+    repeat_penalty: 0
+    presence_penalty: 0
+    load_mode: "mmap"
+    spec_type: "draft-mtp"
+    spec_n_max: 2
+    extra_args:
+      - "--lazy-mode on"
+      - "--reasoning-format auto"
+      - "--metrics"
+      - "--cache-reuse 256"
+      - "--ctx-checkpoints 8"
+      - "--cache-ram 8192"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~20 GB).
   qwen38:
     # Qwen3.8-27B — DENSE 27B, native vision-language, hybrid attention.
     # The first Qwen3.8 model in the fleet and the first DENSE one.
@@ -266,6 +327,7 @@ llamacpp_model_profiles:
       # NOT allocate a draft context, so they should sidestep #27306's code
       # path while staying on upstream Vulkan. Unmeasured here — cheapest of
       # the three experiments and the next thing to try.
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~17 GB).
   qwen38-fp4:
     # Qwen3.8-27B on ROCmFP4 + tuned MTP speculative decoding.
     #
@@ -299,6 +361,8 @@ llamacpp_model_profiles:
     # variants), and a silent move already cost this fleet 33% of a
     # profile's decode once. This digest is ROCmFPX build 211 (a7ddbe7).
     image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:d9462a185fc410889a9501890e7f3379e080b6d3cf9a7d0831b0808bbb611ab9"
+    # Pre-b10875 build: rejects --load-mode, needs --no-mmap.
+    legacy_mmap_flags: true
     # ROCm needs the KFD compute device, not just the render node.
     devices:
       - "/dev/dri"
@@ -485,13 +549,19 @@ llamacpp_model_profiles:
       # turn in multi-turn use.
   deepseek-v4:
     # DeepSeek-V4-Flash-0731 — 284B MoE / 13B active, on mainline llama.cpp
-    # with the ROCm/HIP backend. This is the capability flagship of the fleet.
+    # on the default Vulkan image. The capability flagship of the fleet.
     #
-    # WHY THIS EXISTS ALONGSIDE THE GATED `deepseek` PROFILE BELOW: that one
-    # targets Unsloth's UD-IQ3_XXS on the default VULKAN image and is gated
-    # because the `deepseek4` arch has no Vulkan implementation. That gate is
-    # still correct. It was never a statement about the hardware — the arch
-    # runs fine on ROCm/HIP, which is what this profile uses.
+    # VULKAN since 2026-12. It ran on its own ROCm image (b10217) because the
+    # `deepseek4` arch had no Vulkan implementation; upstream added the ops in
+    # ggml-org/llama.cpp#27453 and #26578. Same quant, 1M ctx, one slot,
+    # measured 2026-12-22 (decode / prefill at ~6K / at ~20K):
+    #   ROCm 7.2.4 b10217 -> 17.0 tok/s   153 / 136 t/s
+    #   ROCm 10.0  b13004 -> 18.3 tok/s   235 / 209 t/s
+    #   Vulkan     b13441 -> 21.7 tok/s   233 / 219 t/s   <- shipped
+    # Known-answer 11/11 and needle 2/2 on all three. This also drops the
+    # /dev/kfd, --ipc=host and HSA env that ROCm needed. If it ever goes back
+    # to ROCm: do NOT set GGML_HIP_ENABLE_UNIFIED_MEMORY here. On a model this
+    # size it kept the weights out of GTT and decode fell to ~3.4 tok/s.
     #
     # ARTIFACT CHOICE — there are three Strix Halo DeepSeek-V4 builds in
     # circulation and they need THREE DIFFERENT RUNTIMES. Only this one runs
@@ -510,47 +580,6 @@ llamacpp_model_profiles:
     #     per-token bytes from Q8_0 to Q6_K, which raises draft acceptance
     #     from 44% to 63% and long-form generation by ~23.8%.
     #
-    # SPEED — author's figures vs ours. The author reports ~20-27 t/s short
-    # ctx, ~14-16 at 16k, ~11 at 150k, prefill ~130. MEASURED HERE on mainline
-    # 10217 at ctx 32768, code generation, median of 3: 17.07 tok/s decode,
-    # ~37-40 t/s prefill. Decode is in the right neighbourhood; prefill is
-    # roughly 3.5x short of their number and unexplained — a newer mainline
-    # build is the most likely difference, since ours (10217) predates the
-    # Vulkan image this collection pins (10400).
-    # MAINLINE llama.cpp for ROCm/HIP (build 10217 / ddd4ec142), pinned by
-    # digest — the configuration the quant author actually measured.
-    # An earlier revision of this profile used the ROCmFPX fork image
-    # (build 211 / a7ddbe7) on the reasoning that it is mainline plus extra
-    # ROCmFP4 tensor types, hence a superset. It loads and runs correctly, so
-    # the substitution is viable, but the fork is cut from a much older base
-    # and this profile is the one place in the fleet where that shows up.
-    # Note build 10217 is also OLDER than the Vulkan image this collection
-    # pins (10400) — these are different points on the tree, not a version
-    # ladder. Do not assume a higher number is newer across images.
-    image: "docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:1e666bff85b85e1fc877531c51ea7459a40429c8e48daee1b99eaece1c90c247"
-    backend: "ROCm/HIP (mainline llama.cpp) — deepseek4 has no Vulkan impl"
-    devices:
-      - "/dev/dri"
-      - "/dev/kfd"
-    # Same HSA shared-memory requirement as qwen38-fp4 — without it the load
-    # dies with a misleading "Memory in use" error. See that profile.
-    podman_args:
-      - "--ipc=host"
-    env:
-      HSA_OVERRIDE_GFX_VERSION: "11.5.1"
-      # NOTE the deliberate ABSENCE of GGML_HIP_ENABLE_UNIFIED_MEMORY here,
-      # which the qwen38-fp4 profile does set. Copying it over to this profile
-      # was measured to be actively harmful: with managed/unified allocations
-      # the tensors never land in GTT (mem_info_gtt_used stayed at 0 of 124
-      # GiB) and migrate on demand instead, so a 97 GiB model effectively runs
-      # from host memory. Decode sat at 3.4-3.9 tok/s against the ~20-27 this
-      # artifact is capable of, with no error anywhere in the log.
-      # The quant author's environment is only the two GGML_* vars below.
-      # +3.0%: a 256-expert MoE re-routes on every token, so HIP graph
-      # re-instantiation costs more than launch amortisation saves.
-      GGML_CUDA_DISABLE_GRAPHS: "1"
-      # +1.5%: this specific micro-fusion loses on gfx1151.
-      LLAMA_NO_FUSE_HC_POST: "1"
     repo: "Kevletesteur/DeepSeek-V4-Flash-0731-StrixHalo-Verified-GGUF"
     file: "DeepSeek-V4-Flash-0731-UD-IQ3_XXS-q6kattn.gguf"
     include: "*q6kattn*"
@@ -569,14 +598,14 @@ llamacpp_model_profiles:
     #   drafter + --n-cpu-moe 16 ->  4.22 tok/s   (ROCmFPX fork)
     #   no drafter, --n-cpu-moe 16 -> 10.74 tok/s   (ROCmFPX fork)
     #   no drafter, all on GPU     -> 12.22 tok/s   (ROCmFPX fork)
-    #   no drafter, all on GPU     -> 17.07 tok/s   (MAINLINE 10217) <- shipped
+    #   no drafter, all on GPU     -> 17.07 tok/s   (MAINLINE 10217)
     #
     # And on MAINLINE the drafter is not merely a loss, it will not load:
     #   error loading model hyperparameters:
     #     key not found in model: dflash.attention.sliding_window_pattern
     # The Unsloth DSpark drafter's `dflash` arch wants a hyperparameter this
     # build requires and the GGUF does not carry. So across both ROCm images
-    # available here, DSpark is either a 2.5x loss (fork) or unloadable
+    # tried, DSpark is either a 2.5x loss (fork) or unloadable
     # (mainline). Either way this profile ships without it.
     # Contrast qwen38-fp4, where the MTP head is small and speculation pays
     # 2.4x. Drafter size relative to per-token target bytes is the thing that
@@ -628,8 +657,10 @@ llamacpp_model_profiles:
     # one). Settings do not transpose between quants — re-measure if you swap.
     cache_type_k: "q8_0"
     cache_type_v: "q8_0"
-    batch_size: 2048
-    ubatch_size: 512
+    # Swept on Vulkan b13441 (llama-bench pp4096, r=3): 232 / 300 / 353 t/s at
+    # -ub 512 / 1024 / 2048. The old 512 was a ROCm-build optimum.
+    batch_size: 4096
+    ubatch_size: 2048
     extra_args:
       # Frees ~33 GB of GTT for a 0.1% decode cost, and prefill IMPROVES 2.4x
       # because the binding constraint here is memory pressure, not compute.
@@ -644,21 +675,18 @@ llamacpp_model_profiles:
       # "fitting params to device memory". Nothing reports that the offload
       # did not happen; you only notice via tok/s or mem_info_gtt_used.
       - "-fit off"
-      # Explicit device selection, same reason.
-      - "-dev ROCm0"
       # --n-cpu-moe is NOT used. The card reports it frees ~33 GB of GTT for a
       # 0.1% cost; measured here it costs 12% (10.74 vs 12.22 tok/s) and the
       # full 97 GiB fits in the 124 GiB GTT anyway. GTT by setting:
       #   --n-cpu-moe 16 -> 65 GiB   --n-cpu-moe 8 -> 81 GiB   none -> 97 GiB
       - "-t 12"
-      - "--spec-draft-type-k q8_0"
-      - "--spec-draft-type-v q8_0"
       - "--reasoning-format auto"
       - "--metrics"
       - "--threads-http 8"
       # NEVER add an ngram-* --spec-type alongside draft-dspark. It is
       # syntactically accepted and destroys DSpark (+101% -> +13% on tool
       # calls); ngram modes alone lose up to -46%.
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~23 GB).
   nemotron:
     # Hybrid Mamba-Transformer MoE (128 experts, 6 active per token)
     # Requires llama.cpp build ≥8351 — earlier builds crash with an assertion
@@ -676,6 +704,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format deepseek"
       - "--reasoning on"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~35 GB).
   lightning:
     # NVIDIA-Nemotron-3.5-Lightning-30B-A3B — released 2026-08-11.
     # Successor family to the `nemotron` (Nano) profile: same 30B-A3B size
@@ -713,6 +742,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format auto"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~63 GB).
   super:
     # Hybrid LatentMoE (Mamba-2 + MoE + Attention), Multi-Token Prediction
     # 120B total / 12B active per token — UD-Q3_K_XL is ~63GB (native 1M ctx)
@@ -790,6 +820,7 @@ llamacpp_model_profiles:
       # 16 cores / 32 threads, so 8 HTTP workers is well within budget.
       - "--threads-http 8"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~85 GB).
   coder-next:
     # Qwen3-Coder-Next-80B-A3B — 80B total / 3B active, MoE with hybrid
     # linear attention. GGUF arch is `qwen3next`.
@@ -842,6 +873,7 @@ llamacpp_model_profiles:
     extra_args:
       - "--reasoning-format auto"
       - "--metrics"
+  # RETIRED 2026-12-22 (weights deleted; redeploying re-downloads ~108 GB).
   minimax:
     # MiniMax-M2.7 — 229B MoE / 10B active per token
     # UD-IQ4_XS weights alone are ~108GB — tightest fit in 128GB unified memory
@@ -893,75 +925,25 @@ llamacpp_model_profiles:
       - "--slot-save-path /models/slot-cache"
       - "--metrics"
   glm5:
-    # GLM-5.3-Flash — 320.3B total / 18B active MoE, glm5next architecture:
+    # GLM-5.3-Flash — 320.3B total / 18B active MoE, `glm5-next` architecture:
     # KDA linear attention, MLA with a DSA indexer + kpool compression,
     # gated-residual hyper-connections (mHC), 288 experts, native MTP/NextN.
     #
-    # STAGED ROLLOUT (this profile is deliberately incomplete on first deploy):
-    #   1. Deploy as shipped below — ctx 8192, no speculation. Verify the
-    #      server loads and answers a known-answer greedy-decoding set
-    #      correctly (protocol: see the `qwen38` profile's comment for why
-    #      greedy + known answers is the bar for an unmerged/2-bit combo).
-    #   2. Benchmark plain decode/prefill — nothing here is swept yet (see
-    #      batch/ubatch note below), so record real numbers before tuning.
-    #   3. Uncomment the native-MTP block below and redeploy. Re-run the
-    #      same correctness set — MTP acceptance on this exact pairing has
-    #      NEVER been executed anywhere, per the source PR's own admission.
-    #   4. Sweep ctx_size to 16384 then 32768, redeploying between each
-    #      (one variable at a time — a KV-cache regression and an MTP
-    #      regression look identical in the numbers if you change both).
+    # MAINLINE since b11279 (ggml-org/llama.cpp#27773), and it runs on the
+    # default Vulkan image — so the from-source ROCm build this profile used
+    # from 2026-08 (vcruz305/llama.cpp:glm5next-mtp, an unmerged draft) is
+    # gone, along with its --ipc=host / /dev/kfd / HIP env / -dev ROCm0.
     #
-    # WHY THIS PROFILE BUILDS ITS OWN IMAGE: glm5next has no prebuilt tag
-    # anywhere (checked kyuz0/amd-strix-halo-toolboxes' full tag list,
-    # 2026-08-28 — nothing). It is an unmerged upstream draft split across
-    # two competing, mutually incompatible PRs (ggml-org/llama.cpp#27752,
-    # #27754), and NEITHER has ROCm/HIP backend work — both were validated
-    # CPU/CUDA/Metal only. This profile instead builds from
-    # vcruz305/llama.cpp:glm5next-mtp, a third party's personal integration
-    # branch (622 mirrored branches from many contributors — not an official
-    # fork). See roles/llamacpp_service/files/glm5next-mtp/Containerfile for
-    # the build recipe and the pinned commit.
+    # The arch string was renamed glm5next -> glm5-next on merge. Unsloth
+    # re-uploaded ONLY the 9.4 MB metadata shard (-00001, zero tensors) on
+    # 2026-10-05; shards 2-4 (the tensors) are byte-for-byte the August
+    # upload. Diffing the two -00001 headers: the arch rename and one new key
+    # (attention.indexer.index_share_mtp = true); the chat template is
+    # identical. So an August download is migrated by `hf download`
+    # replacing that one small file — no 109 GB re-download.
     #
-    # VERIFIED, not assumed: Unsloth's model card for this quant points at
-    # PR #27754, but that PR's own commits mark NextN "not implemented yet".
-    # The OTHER PR (#27752) has an MTP graph but different tensor names —
-    # mixing that PR's runtime with this quant would silently fail to load
-    # the MTP tensors, or worse, load the wrong ones under matching names.
-    # Checked directly rather than trusted: pulled the real GGUF's first
-    # shard (9.4MB, metadata-only) and hand-parsed the GGUF header, then
-    # range-fetched the tensor-info table from the last shard. Confirmed
-    # general.architecture=glm5next, glm5next.nextn_predict_layers=1, and
-    # this fork's exact expected tensor names — blk.N.hc_attn_fn.weight,
-    # blk.N.indexer.attn_k.weight, blk.45.nextn.eh_proj.weight — present
-    # verbatim in the real file. If Unsloth re-quantizes against a different
-    # PR, or this fork rebases onto one, re-run that check before trusting
-    # this profile again.
-    build_dir: "glm5next-mtp"
-    # No registry digest to pin — this is a local build. The Containerfile
-    # itself pins the exact upstream commit; the tag here is just that
-    # commit's short SHA so a stale image is obvious from `podman images`.
-    image: "localhost/llamacpp-glm5next-mtp:4a06ec61"
-    backend: "ROCm/HIP (vcruz305/llama.cpp:glm5next-mtp, built from source) — glm5next has no Vulkan implementation"
-    devices:
-      - "/dev/dri"
-      - "/dev/kfd"
-    # Same HSA shared-memory requirement as every other ROCm profile here —
-    # without it the load dies with a misleading "Memory in use" error.
-    # See qwen38-fp4's comment for the full isolation story.
-    podman_args:
-      - "--ipc=host"
-    env:
-      HSA_OVERRIDE_GFX_VERSION: "11.5.1"
-      # GGML_HIP_ENABLE_UNIFIED_MEMORY is DELIBERATELY ABSENT, matching
-      # deepseek-v4 (the closest precedent: a huge one-shot MoE checkpoint on
-      # mainline-derived ROCm/HIP, not the small-dense qwen38-fp4 case where
-      # unified memory helps). On deepseek-v4, setting it was measured
-      # actively harmful — tensors never landed in GTT and the model ran
-      # from host memory at 3.4-3.9 tok/s instead of ~17-27. Watch
-      # mem_info_gtt_used (or just decode tok/s) after first boot to confirm
-      # this actually lands in GTT on THIS from-source build; the mechanism
-      # is a ggml-hip allocator property, and this build's allocator has
-      # never been run on this hardware.
+    # ctx stays 32768: at 1M ctx on gfx1151 Vulkan the KV allocation hits a
+    # single-buffer limit (ggml-org/llama.cpp#33979).
     repo: "unsloth/GLM-5.3-Flash-GGUF"
     file: "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf"
     include: "*UD-Q2_K_XL*"
@@ -974,7 +956,7 @@ llamacpp_model_profiles:
     # model card gives temp=1.0/top_p=0.95 only as EVAL settings, not a chat
     # recommendation. Using them anyway (matches the temp1.0/topp0.95/topk0
     # convention already used for `super`/`lightning` in this fleet) but
-    # flagged: sanity-check against the known-answer set in step 1 above
+    # flagged: sanity-check against the known-answer set
     # before trusting it for real use.
     temp: 1.0
     top_p: 0.95
@@ -1011,46 +993,23 @@ llamacpp_model_profiles:
     chat_template_kwargs:
       clear_thinking: true
       reasoning_effort: "low"
-    # batch_size/ubatch_size are NOT overridden here — unlike every other
-    # profile in this fleet, there is no third-party benchmark and no prior
-    # sweep to inherit; this exact model+backend+hardware combination has
-    # never been run anywhere. Falls back to the fleet defaults (4096/2048).
-    # Step 2 of the rollout above is where real numbers replace this note.
+    # Built-in MTP head, no draft_file (pointing draft_file at the model itself
+    # loads the ~103 GB trunk twice and OOMs). In mainline since
+    # ggml-org/llama.cpp#29928. Measured on b13441, 4 greedy 400-token code
+    # generations: off 20.2, n-max 2 -> 32.2, n-max 3 -> 31.3 tok/s, for ~3 GB
+    # more GTT and ~6% less prefill. Same known-answer score either way.
+    spec_type: "draft-mtp"
+    spec_n_max: 2
+    # batch_size/ubatch_size are the fleet defaults, which the b13441 sweep
+    # confirms: pp4096 206 / 265 / 309 t/s at -ub 512 / 1024 / 2048.
     extra_args:
       - "--reasoning-format auto"
       - "--metrics"
-      # -fit off and explicit -dev are carried forward from deepseek-v4,
-      # the closest precedent (huge unified-memory ROCm/HIP model on this
-      # exact box). Without -fit off, llama.cpp's autofit reads
-      # MemAvailable — at its lowest right after unloading whatever model
-      # ran before this one — and can silently run the whole model on CPU
-      # with no error, just a ~5x tok/s cliff. Cheap insurance even though
-      # this specific build has never been observed hitting it.
+      # Without -fit off, llama.cpp's autofit reads MemAvailable — at its
+      # lowest right after unloading whatever model ran before this one —
+      # and can silently put the model on CPU with no error, just a ~5x
+      # tok/s cliff (seen on deepseek-v4 on this box). Cheap insurance.
       - "-fit off"
-      - "-dev ROCm0"
-    # --- native MTP — TRIED 2026-08-28, REVERTED, DO NOT re-enable as-is ---
-    # Enabling this (spec_type: draft-mtp, draft_file identical to `file`)
-    # loads the SAME gguf a second time as the draft context, exactly as
-    # this fork's speculative.cpp requires — but its draft-loading path does
-    # NOT limit itself to the small NextN-relevant slice (tok_embd + the one
-    # nextn layer, a few GB). It materializes the FULL ~103GB trunk a second
-    # time, confirmed via a clean, repeatable failure:
-    #   ggml_backend_cuda_buffer_type_alloc_buffer: allocating 103258.56 MiB
-    #   on device 0: cudaMalloc failed: out of memory
-    # Target (~101GB) + draft (~103GB) far exceeds this box's 125GB. This
-    # is not fixable by lowering --spec-draft-ngl — unified memory means
-    # "CPU" vs "GPU" placement doesn't change the total footprint. Fixing
-    # this for real means patching the draft-loading path to skip
-    # materializing the trunk layers for the draft role, which is a deeper
-    # change than the tensor-loading patch above. Re-enable only after that
-    # exists, or after finding a way to give the draft context a genuinely
-    # small standalone checkpoint (unavailable — the NextN tensors are only
-    # published embedded in the full quant, not as their own sidecar file).
-    # To re-enable once fixed, the four keys were:
-    #   spec_type: "draft-mtp"
-    #   draft_file: "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf"
-    #   draft_ngl: 99
-    #   spec_n_max: 4
 
 llamacpp_model_dir: "~/models"
 
@@ -1067,7 +1026,23 @@ llamacpp_allow_unsupported: false
 # --------------------------------------------------------------------------
 llamacpp_ngl: 999
 llamacpp_flash_attn: true
+# How llama-server loads weights. Upstream b10875 (ggml-org/llama.cpp#28334,
+# 2026-09-09) REMOVED --no-mmap and -dio outright — not deprecated: a build
+# past it exits "invalid argument" on either flag. Their replacement is
+# -lm/--load-mode none|mmap|mlock|dio|auto, which older builds reject in turn.
+# So the flag has to follow the IMAGE, not the role:
+#   legacy_mmap_flags: true  -> render --no-mmap (when no_mmap/llamacpp_no_mmap
+#                               is true), for images built before b10875
+#   otherwise                -> render --load-mode <load_mode | llamacpp_load_mode>
+# Set legacy_mmap_flags per profile on every profile pinned to a pre-b10875
+# image; the global below is the default for profiles that set nothing, and
+# follows llamacpp_image (b13441: new flags). Pre-b10875 pins today:
+# qwen38-fp4 (ROCmFPX 211).
+llamacpp_legacy_mmap_flags: false
 llamacpp_no_mmap: true
+# `none` = read the weights into memory, no mmap: the --no-mmap behaviour this
+# fleet has always run with (mmap on unified memory has crashed before).
+llamacpp_load_mode: "none"
 # Logical batch. Must be >= ubatch: llama.cpp clamps the micro-batch to this, so
 # `-b 512 -ub 2048` silently runs at 512. Raised from llama.cpp's 512 default.
 llamacpp_batch_size: 4096

@@ -88,6 +88,7 @@
           ansible.builtin.assert:
             that:
               - llamacpp_model_profiles is defined
+              - "'qwen4' in llamacpp_model_profiles"
               - "'big' in llamacpp_model_profiles"
               - "'coder' in llamacpp_model_profiles"
               - "'fast' in llamacpp_model_profiles"
@@ -96,10 +97,13 @@
               - "'minimax' in llamacpp_model_profiles"
               - "'lightning' in llamacpp_model_profiles"
               - "'coder-next' in llamacpp_model_profiles"
+              - "llamacpp_model_profiles.qwen4.repo is defined"
+              - "llamacpp_model_profiles.qwen4.spec_type == 'draft-mtp'"
+              - "llamacpp_model_profiles.qwen4.draft_file is not defined"
               - "llamacpp_model_profiles.big.repo is defined"
               - "llamacpp_model_profiles.coder.jinja | bool"
               - "llamacpp_model_profiles.coder.repeat_penalty | float > 0"
-              - "llamacpp_model_profile == 'big'"
+              - "llamacpp_model_profile == 'qwen4'"
             fail_msg: "llamacpp_service defaults are malformed"
 
         - name: "Assert super profile has required Nemotron-3-Super launch config"
@@ -158,20 +162,17 @@
             fail_msg: "minimax profile is missing MiniMax-M2.7 required launch params"
 
         # The Vulkan-targeted `deepseek` profile was REMOVED, not re-gated.
-        # It only ever existed to hold the model against an image that cannot
-        # load `deepseek4`; `deepseek-v4` on ROCm supersedes it entirely, and
-        # a permanently-gated profile is an invitation to ungate it. Its
-        # weights (118 GB) were deleted, so reintroducing the name would mean
-        # a re-download of a model that is already served better.
+        # `deepseek-v4` supersedes it entirely, and has itself run on Vulkan
+        # since b13441. Its weights (118 GB) were deleted, so reintroducing
+        # the name would mean re-downloading a model already served better.
         - name: "Assert the Vulkan deepseek profile stays removed"
           ansible.builtin.assert:
             that:
               - "'deepseek' not in llamacpp_model_profiles"
               - "'deepseek-v4' in llamacpp_model_profiles"
             fail_msg: >-
-              The bare `deepseek` profile is back. It targets the Vulkan image,
-              where the deepseek4 arch has no implementation, and its 118 GB of
-              weights were deleted. Use `deepseek-v4` (ROCm) instead.
+              The bare `deepseek` profile is back, and its 118 GB of weights
+              were deleted. Use `deepseek-v4` instead.
 
         # deepseek was ungated on 2026-08-13 after it was verified to run.
         # The guard mechanism stays in the role for future use; no profile
@@ -260,7 +261,7 @@
           ansible.builtin.assert:
             that:
               - "llamacpp_model_profiles['qwen38-fp4'].env.GGML_HIP_ENABLE_UNIFIED_MEMORY is defined"
-              - "llamacpp_model_profiles['deepseek-v4'].env.GGML_HIP_ENABLE_UNIFIED_MEMORY is not defined"
+              - "(llamacpp_model_profiles['deepseek-v4'].env | default({})).GGML_HIP_ENABLE_UNIFIED_MEMORY is not defined"
             fail_msg: >-
               GGML_HIP_ENABLE_UNIFIED_MEMORY is per-profile, not global. It is
               correct for qwen38-fp4 (~14GB) and measured harmful for
@@ -278,6 +279,28 @@
               MemAvailable, which is lowest right after unloading the previous
               model, and silently placed the whole 97GB on CPU (3.4 tok/s).
               n_parallel auto picked 4 slots and pinned 120 of 125 GB.
+
+        - name: "Assert deepseek-v4 and glm5 follow the default Vulkan image"
+          ansible.builtin.assert:
+            that:
+              - "llamacpp_model_profiles[item].image is not defined"
+              - "llamacpp_model_profiles[item].legacy_mmap_flags is not defined"
+              - "'ROCm0' not in (llamacpp_model_profiles[item].extra_args | join(' '))"
+            fail_msg: >-
+              {{ item }} runs on the default Vulkan image. A leftover ROCm pin,
+              legacy load flag or -dev ROCm0 stops the server from starting.
+          loop:
+            - deepseek-v4
+            - glm5
+
+        - name: "Assert glm5 uses its built-in MTP head"
+          ansible.builtin.assert:
+            that:
+              - "llamacpp_model_profiles.glm5.spec_type == 'draft-mtp'"
+              - "llamacpp_model_profiles.glm5.draft_file is not defined"
+            fail_msg: >-
+              glm5 gets 32 tok/s from its built-in MTP head against 20 without.
+              A draft_file would load the ~103 GB trunk a second time.
 
         - name: "Assert deepseek-v4 ships no speculative drafter"
           ansible.builtin.assert:
@@ -444,9 +467,26 @@
                 or (('--model-draft /models/'
                      ~ ((item.item.value.draft_repo | default(item.item.value.repo)) | regex_replace('/', '_'))
                      ~ '/' ~ item.item.value.draft_file) in _text)
-              # Speculation must never render half-configured.
+              # Speculation must never render half-configured. A built-in
+              # MTP head (spec_type set, no draft_file) speculates without
+              # loading a second model; only an external drafter adds
+              # --model-draft. A self-referencing draft_file loads the whole
+              # trunk twice (the glm5 OOM, 2026-08-28).
               - >-
-                ('--spec-type' in _text) == (item.item.value.draft_file is defined)
+                ('--spec-type' in _text)
+                == (item.item.value.draft_file is defined or item.item.value.spec_type is defined)
+              - >-
+                ('--model-draft' in _text) == (item.item.value.draft_file is defined)
+              # Load flags must follow the image. b10875 removed --no-mmap and
+              # -dio; older images reject --load-mode. Exactly one family per
+              # profile, chosen by legacy_mmap_flags.
+              - "_legacy or ('--no-mmap' not in _text)"
+              - "_legacy or ('-dio' not in (item.item.value.extra_args | default([])))"
+              - "(not _legacy) or ('--load-mode' not in _text)"
+              - >-
+                _legacy
+                or ((item.item.value.load_mode | default(llamacpp_load_mode)) | length == 0)
+                or (('--load-mode ' ~ (item.item.value.load_mode | default(llamacpp_load_mode))) in _text)
               # The vision projector is rendered only where declared.
               - >-
                 ('--mmproj' in _text) == (item.item.value.mmproj_file is defined)
@@ -470,6 +510,7 @@
             quiet: true
           vars:
             _text: "{{ item.content | b64decode }}"
+            _legacy: "{{ item.item.value.legacy_mmap_flags | default(llamacpp_legacy_mmap_flags) | bool }}"
             # Regex lives in its own scalar: nesting it as a Jinja string
             # literal collapses the escaping into an invalid character class.
             _bs_rx: >-
@@ -608,6 +649,49 @@
               something the raw GGUF lacks (vision projector, mtp label).
               Anything already under llamacpp_model_dir belongs in
               lemonade_required_models, which costs no disk.
+
+        # A user.* entry is the one way to add an off-catalog model WITH its
+        # vision projector and MTP. Lemonade rejects a name outside `user.`
+        # with a 400, and a `vision` label without an mmproj loads a model
+        # that silently ignores images.
+        - name: "Assert every custom user model is well formed"
+          ansible.builtin.assert:
+            that:
+              - item.name is match('user\.')
+              - item.checkpoint is search('^[^/:]+/[^/:]+:.+\.gguf$')
+              - "'vision' not in (item.labels | default([])) or item.mmproj is defined"
+              - item.alias is not defined or item.alias not in lemonade_aliases
+            fail_msg: "Malformed lemonade_user_models entry: {{ item.name }}"
+          loop: "{{ lemonade_user_models }}"
+
+        - name: "Assert every local Lemonade model is pinned and well formed"
+          ansible.builtin.assert:
+            that:
+              - item.name is not search('/')
+              - item.ctx_size | int > 0
+              - "('llamacpp:' ~ item.llamacpp_backend) in lemonade_backends"
+              - item.llamacpp_args is not search('--(mmproj|ctx-size|model|port)\\b')
+              - item.files | map(attribute='url') | reject('match', '^https://huggingface.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/') | list | length == 0
+              - item.files | map(attribute='sha256') | reject('match', '^[0-9a-f]{64}$') | list | length == 0
+              - item.alias is not defined or item.alias not in lemonade_aliases
+            fail_msg: >-
+              {{ item.name }}: files need a commit-pinned Hugging Face url and a
+              sha256, the backend must be installed, and args must not set a
+              flag Lemonade manages (it refuses to load the model).
+          loop: "{{ lemonade_local_models }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: "Assert the abliterated Qwen3.8 is offered with vision and MTP"
+          ansible.builtin.assert:
+            that:
+              - abliterated | length == 1
+              - "'mtp' in abliterated[0].labels"
+              - "'vision' in abliterated[0].labels"
+              - abliterated[0].alias == 'qwen38-abliterated'
+              - abliterated[0].slot_options | bool
+          vars:
+            abliterated: "{{ lemonade_user_models | selectattr('name', 'search', 'abliterated') | list }}"
 
         - name: "Assert DeepSeek is served from disk, not re-downloaded"
           ansible.builtin.assert:

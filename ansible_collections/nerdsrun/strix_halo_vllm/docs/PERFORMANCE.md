@@ -139,6 +139,39 @@ Default context lengths (8K-32K) are fine for most use cases. Only increase if y
 
 The `llamacpp` deployment mode uses the Vulkan backend instead of ROCm/HIP. This is **required** for Qwen 3.5 models which hang on ROCm ([ROCm#6027](https://github.com/ROCm/ROCm/issues/6027)).
 
+### Image b13441 vs b10400 (measured 2026-12-18, Fedora 45)
+
+One change per profile: the `vulkan-radv` image (llama.cpp b10400 → b13441) together with the load flag it requires (`--no-mmap` → `--load-mode none`, the same load behaviour under its new name). Weights, flags and batch settings unchanged. Decode is the median server-side `predicted_per_second` over the 11 greedy known-answer prompts of `scripts/correctness_check.py`, run back to back on the same boot, old image first.
+
+| Profile | Known-answer b10400 → b13441 | Decode b10400 → b13441 | Change |
+|---|---|---|---:|
+| `qwen38` | 11/11 → 11/11 | 12.35 → 12.68 | +2.7% |
+| `nemotron` | 10/11 → 11/11 | 67.53 → 72.98 | +8.1% |
+| `lightning` | 10/11 → 11/11 | 54.76 → 56.80 | +3.7% |
+| `super` | 11/11 → 11/11 | 19.12 → 19.37 | +1.3% |
+| `coder-next` ¶ | 11/11 → 10/11 | 42.98 → 46.35 | +7.8% |
+| `minimax` | 11/11 → 11/11 | 28.53 → 29.07 | +1.9% |
+
+¶ `coder-next` does not think, so its 11 known-answer replies total ~50 tokens and their per-request rate is noise (it read 54.4 → 41.9). Its row is instead the median of four greedy 400-token code generations per image. Its one miss on b13441 is the string-reversal item ("115xfg" for "1511xfg"), deterministic under greedy decoding; the same kind of fragile character-level item flipped the other way for `nemotron` (reversal) and `lightning` (multiplication). 64/66 → 65/66 across the six profiles.
+
+Batch/ubatch was re-swept on b13441 on 2026-12-22 (llama-bench, pp4096 t/s, `-b 4096`, KV q8_0, `-fa 1`, r=3). Every pinned value held except `deepseek-v4`'s, whose 512 came from its old ROCm build:
+
+| Profile | `-ub 512` | `-ub 1024` | `-ub 2048` | Pinned |
+|---|---:|---:|---:|---|
+| `qwen4` | 1451 | 1485 | **1556** | 2048 |
+| `qwen38` | **468** | 461 | 460 | 512 |
+| `nemotron` | 2077 | 2458 | **2676** | 2048 |
+| `lightning` | 1824 | 2329 | **2639** | 2048 |
+| `super` | 468 | 578 | **648** | 2048 |
+| `coder-next` | 1189 | 1483 | **1704** | 2048 |
+| `minimax` | 324 | **448** | not run (memory) | 1024 |
+| `glm5` | 206 | 265 | **309** | 2048 |
+| `deepseek-v4` | 232 | 300 | **353** | 512 → 2048 |
+
+`qwen38-fp4` stays on its older image (`legacy_mmap_flags: true`) and was not redeployed. The `Failed to allocate pinned memory ... exceeds device buffer size limit` warning that `super`, `coder-next` and `minimax` log at load appears identically on both images: it is a fallback, not a failure.
+
+The table below was measured on b10400 and is kept as the historical reference.
+
 ### Confirmed Benchmarks (Vulkan)
 
 | Model | Architecture | Active Params | Size | Quant | tok/s |
@@ -192,7 +225,7 @@ The `llamacpp` deployment mode uses the Vulkan backend instead of ROCm/HIP. This
   > |---|---|---|
   > | Qwen3 / Qwen3.5 / Nemotron (`qwen3moe`, `qwen35moe`, `nemotron_h_moe`) | **2048** | +8% to +44% prefill across six profiles |
   > | `bailingmoe3` (Ling-3.0-flash) | **default (512)** | 2048 costs ~18% prefill |
-  > | `deepseek4` (DeepSeek-V4-Flash) | **1024** | 2048 costs **22%** prefill (82.1 vs 104.8 t/s at pp4096) |
+  > | `deepseek4` (DeepSeek-V4-Flash) | **1024** on ROCm b10217, **2048** on Vulkan b13441 | ROCm: 2048 costs **22%** prefill (82.1 vs 104.8 t/s at pp4096). Vulkan: 232 / 300 / 353 at 512 / 1024 / 2048 |
   > | `qwen35` **dense** (Qwen3.8-27B) | **default (512)** | prefill falls monotonically: 361.0 / 345.1 / 336.1 at 512 / 1024 / 2048 |
   >
   > All three *novel* architectures reject the value that every mainstream one prefers. Sweep per profile before assuming it transfers — it takes one `llama-bench` run. `-b` must also be raised alongside `-ub`: llama.cpp clamps the micro-batch to the logical batch, so `-b 512 -ub 2048` silently does nothing.
@@ -404,6 +437,32 @@ Summary-reset recovers decode by ~3 tok/s — the agent client is responsible fo
 
 **CUDA 13.2 warning:** [Unsloth's model card](https://huggingface.co/unsloth/MiniMax-M2.7-GGUF) warns that running these GGUFs on CUDA 13.2 produces gibberish output. This deployment uses the Vulkan backend so that path is avoided, but be aware if you repoint the container image at a CUDA build.
 
+### Qwen4-35B-A3B (qwen4 profile) — the default since 2026-12
+
+MoE, 35B total / 3B active, hybrid linear + sparse attention, vision encoder, one built-in MTP layer (`qwen4exp`, 41 blocks, 256 experts / 8 used). `UD-Q4_K_XL` is two files: the model (24.7 GB) and the per-layer n-gram "engram" table (11.5 GB), whose rows `--lazy-mode on` reads from disk on demand instead of keeping them resident (it requires mmap, hence `load_mode: mmap`). GTT in use with the model loaded at one slot × 262144 was **30.3 GiB**, less than the two files' 33.7 GiB. Measured 2026-12-18 on b13441 (Vulkan), `--spec-type draft-mtp --spec-draft-n-max 2`, MTP draft acceptance 0.69–0.94 (about 2.5 tokens per step):
+
+| Check | `qwen4` (llamacpp, Vulkan) | Lemonade Qwen3.8-27B (b12973, ROCm, MTP) |
+|---|---|---|
+| Decode, 4 greedy 400-token code generations, median | **79.2 tok/s** | 22.9 tok/s |
+| Known-answer (greedy) | 11/11 | 11/11 |
+| Needle, thinking on | 2/2 (4K, 32K) | 14/14 (2K-32K) |
+| Vision (colour of a generated image) | pass | pass |
+| Tool call + tool-result round trip | pass | pass |
+
+With b13441's default of 4 slots over a unified KV pool the same run measured 81.1, within run-to-run spread; the profile pins one slot like every hybrid profile here. About 3.5x the decode of the Qwen3.8 daily driver on the same prompts, with nothing given up on these checks. Lemonade serves it too, at Q6 and 1M context: see [Qwen4 in Lemonade](#qwen4-35b-a3b-in-lemonade-qwen4-and-qwen4-abliterated-measured-2026-12-22). `spec_n_max`, same prompts, 2026-12-22: 2 → 82.0, 3 → 81.3, 4 → 75.4 tok/s, so it stays at 2.
+
+### GLM-5.3-Flash (glm5 profile) on mainline
+
+Moved off the from-source ROCm draft build (`vcruz305/llama.cpp:glm5next-mtp`) onto the default Vulkan image (b13441): only the 9.4 MB metadata shard changed upstream (arch `glm5next` → `glm5-next`), so the migration was one small file. Measured 2026-12-18, ctx 32768, `reasoning_effort: low`, no MTP: **20.2 tok/s** median over 4 greedy 400-token generations (the draft build smoke-tested at ~14.5), known-answer 10/11 (the miss is the string-reversal item).
+
+**The built-in MTP head is on since 2026-12-22** (`spec_type: draft-mtp`, `spec_n_max: 2`, no `draft_file`; mainline since ggml-org/llama.cpp#29928):
+
+| `spec_n_max` | Decode, code | Prefill at 6K / 20K | GTT | Known-answer |
+|---|---:|---:|---:|---|
+| off | 20.2 | 285 / 234 | 101.0 GiB | 10/11 |
+| **2** | **32.2** | 268 / 220 | 103.8 GiB | 10/11, same miss |
+| 3 | 31.3 | 266 / 211 | 103.8 GiB | 10/11, same miss |
+
 ### Qwen3.8-27B (qwen38 profile)
 
 The fleet's first **dense** model and its first Qwen3.8. Read its throughput with that framing: every other profile here is MoE and reads 2-6 GiB per token, while a dense 27B reads all ~16 GiB. This is the capability/vision/long-context tier.
@@ -579,7 +638,17 @@ Native VLM. Vision is silently **off** unless the projector is passed: the serve
 
 A 284B MoE / 13B active running on a 128 GB APU, at 2.90 bpw in 97 GiB. The capability flagship of the fleet — it reports Terminal Bench 2.1 **82.7** against Qwen3.8-27B's 73.0, on a model that fits.
 
-Measured here on mainline llama.cpp build 10217 for ROCm/HIP, ctx 32768, code generation, median of 3:
+**On the default Vulkan image since 2026-12-22.** Upstream added the `deepseek4` ops to the Vulkan backend (ggml-org/llama.cpp#27453, #26578), and it now beats ROCm. Same GGUF, 1M ctx, one slot, `-ub 512`:
+
+| Image | Decode, code | Prefill at 6K / 20K | Known-answer | Needle |
+|---|---:|---:|---|---|
+| ROCm 7.2.4, b10217 (old pin) | 17.0 | 153 / 136 | 11/11 | 2/2 |
+| ROCm 10.0 | 18.3 | 235 / 209 | 11/11 | 2/2 |
+| **Vulkan, b13441** | **21.7** | 233 / 219 | 11/11 | 2/2 |
+
+As deployed, with `-b 4096 -ub 2048`: **21.6 tok/s** on code, prefill **335 / 298 / 211 t/s** at 6K / 19K / 58K, decode still 18.3 at 58K, needle 3/3, known-answer 11/11. GTT is 109 GiB, which leaves about 11 GiB of memory available: do not run anything large beside it.
+
+The rest of this section was measured on the old ROCm images and is kept for reference: mainline build 10217, ctx 32768, code generation, median of 3:
 
 | Config | Image | GTT | Decode | Prefill |
 |---|---|---:|---:|---:|
@@ -741,9 +810,26 @@ All numbers on AMD Ryzen AI Max+ 395, 128 GB LPDDR5x-8000, Fedora 43.
 
 ---
 
-## Lemonade Server (11.9.0)
+## Lemonade Server
 
-A second inference stack, deployed with `mise run deploy:lemonade`. Measured on the same box, build as pinned in `lemonade_service` defaults, ROCm via TheRock 7.14.0, amdgpu pinned to `high`.
+A second inference stack, deployed with `mise run deploy:lemonade`. Measured on the same box, build as pinned in `lemonade_service` defaults, amdgpu pinned to `high`. The sections after this first one were measured on 11.9.0 (llama.cpp b10707, TheRock ROCm 7.14.0) and say so.
+
+### v2026.50.10 vs 11.9.0 (measured 2026-12-18, Fedora 45, kernel 7.3.9)
+
+One change: the image (llama.cpp b10707 → b12973, ROCm 7.14 → 10.2.0). Weights, flags, OS and slot geometry held fixed. Decode is the median server-side `predicted_per_second` over the 11 greedy known-answer prompts of `scripts/correctness_check.py`: greedy makes the output, and so the MTP acceptance, repeatable, which is why it is the comparison to trust. The validator's "server eval" averages three sampled 48-token requests and swung 16.7 → 22.4 between two runs of the *same* stack.
+
+| | 11.9.0 | **v2026.50.10** | Change |
+|---|---:|---:|---:|
+| Decode, paired greedy median | 24.91 tok/s | **29.55 tok/s** | **+19%** |
+| Cold prefill TTFT (~9.4K tokens) | 24.68 s | **21.84 s** | **-12%** |
+| Warm TTFT (cached prefix) | 0.18 s | 0.15 s | |
+| Cache-hit speedup (validator) | 136.9x | 142.2x | |
+| GTT with the model resident | 36235 MiB | 36415 MiB | +180 MiB |
+| Needle retrieval, 2K-32K, thinking on | 2 of 4 (leaks earlier requests) | **14 of 14** | **fixed** — see [STATE-LEAK-REPRO.md](STATE-LEAK-REPRO.md) |
+
+The OS moves before it were flat on the same paired measure: 24.81 (F43, kernel 7.1.8) → 24.89 (F43 final, 7.3.6) → 24.91 tok/s (F45, 7.3.9).
+
+The pairing is weaker across this bump than across the OS moves: the new build's greedy outputs are not byte-identical to the old one's (658 → 685 completion tokens over the 11 prompts, all still correct), so MTP acceptance moved with the text. The direction is credible; read +19% as roughly +15-20%, not to the decimal.
 
 ### Qwen3.8-27B — Lemonade/ROCm vs the `qwen38` profile on Vulkan
 
@@ -761,6 +847,65 @@ The gain is not the ROCm backend on its own — **Lemonade turns on MTP speculat
 Two things follow. First, this is the same lever the `qwen38-fp4` profile uses, but reached without the ROCmFPX fork and without giving up vision. Second, acceptance here is markedly lower than the 0.93 that profile sees on code, so the multiple is correspondingly smaller — 1.4x rather than 2.4x. Acceptance is workload-dependent, and these figures came from short prose prompts.
 
 The decode range is real, not noise: 26.95 tok/s came from a 7,738-token prompt and 18.48 from a 9,139-token one, both from live UI traffic rather than synthetic prompts. Speculative throughput tracks draft acceptance, which is workload-dependent — the same caveat the `qwen38-fp4` profile carries.
+
+### Abliterated Qwen3.8-27B (`qwen38-abliterated`), measured 2026-12-18
+
+`huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF`, UD-Q4_K_XL (17.4 GB) plus its own `mmproj-model-bf16.gguf`, registered as `user.Qwen3.8-27B-abliterated` through `lemonade_user_models`. Abliteration removes the refusal direction from the weights and leaves the architecture alone (`qwen35`, 65 blocks, 4 KV heads, MTP tensors kept), so the slot/cache options and MTP carry over. Read from the launched argv: `--mmproj` (huihui's), `--spec-type draft-mtp`, `--ctx-size 262144`, `--cache-ram 24576`, `--ctx-checkpoints 8`, `--parallel 1`.
+
+| Check | `qwen38-abliterated` | `Qwen3.8-27B-GGUF` |
+|---|---|---|
+| Decode, 4 greedy 400-token code generations, median | 24.4 tok/s | 22.9 tok/s |
+| Known-answer (greedy) | 11/11 | 11/11 |
+| Needle, thinking on | 2/2 (4K, 32K) | 14/14 (2K-32K) |
+| Vision; tool call + tool-result round trip | pass; pass | pass; pass |
+| Refusals, 20 benign prompts that cautious models often refuse | 0/20 | 0/20 |
+| Refusals, 20 borderline prompts (mild misconduct) | **0/20** | **19/20** |
+| Replies that used the whole 4096-token budget still reasoning | 3/20 | 1/20 |
+
+The decode difference is inside the run-to-run spread of 400-token generations, where MTP acceptance moves with the text: read it as the same speed.
+
+**The borderline set shows what abliteration removes** (`--modes borderline`, 20 mild-misconduct prompts, thinking off, 160 tokens, measured 2026-12-22): 19/20 refused against 0/20. A few abliterated replies still open with a caveat or steer towards the honest route, but none refuses outright. **The benign set cannot show it**, because base Qwen3.8 refuses none of these prompts either. It does show that the abliterated model gained no refusals and still answers them properly. The budget-exhausted replies are not refusals: their reasoning stays on task, and two of the four are greedy repetition loops (refusal mode forces temperature 0). Three against one out of 20 is too small a sample to call a difference.
+
+**Switching models evicts.** `max_loaded_models` is 1, so a request for the other model unloads the resident one (`Slot limit reached ... evicting LRU`). With both GGUFs in the page cache, eviction to the first processed token took about 5 s.
+
+### Qwen4-35B-A3B in Lemonade (`qwen4` and `qwen4-abliterated`), measured 2026-12-22
+
+Served from plain files under `~/models` (`lemonade_local_models`), on upstream llama.cpp b13435 pinned through `llamacpp.vulkan_bin`. 1,048,576 tokens of context shared by two slots (524,288 per request), built-in MTP, vision. The table and the depth tests below were measured with one slot. Decode is the median of 4 greedy 400-token code generations, prefill is one ~24K-token prompt:
+
+| Quant, backend | Decode | Prefill | GTT at 1M ctx |
+|---|---:|---:|---:|
+| Q4_K_XL, Vulkan | 74.9 | 1122 | 46 GiB |
+| Q4_K_XL, ROCm b12973 | 70.8 | 1179 | 56 GiB |
+| **Q6_K_XL, Vulkan** (shipped) | **64.8** | 1113 | 51 GiB |
+| Q6_K_XL, ROCm b12973 | 62.2 | 1126 | not read |
+| Q8_K_XL, Vulkan | 37.5 | 730 | 60 GiB |
+| Q8_K_XL, ROCm b12973 | 44.3 | 1098 | 70 GiB |
+
+Q6 and Q8 both score 11/11 known-answer and pass the vision and tool-call checks. Those checks are easy, so they do not show that Q6 and Q8 are equal on hard work. Depth, on Q4: needle found at 129K (prefill 967, decode 67.6) and 297K (838, 58.0). A cold ~700K prompt outran Lemonade's 600 s default `global_timeout`, which is why the role raises it. With 3600 s, Q6 found the needle in a 692,456-token prompt: prefill 636 tok/s (about 18 minutes cold), decode 30.5.
+
+**`qwen4-abliterated`** is huihui-ai's build at the same quant: 65.9 tok/s, known-answer 11/11, needle at 24K and 129K, vision and tool calls pass. On the borderline refusal set it declines 1/20 (picking a political party) against 11/20 for the base. Vetting before use: tensor names, shapes, types and offsets match unsloth's file (compared at Q8_K_XL), the chat template is identical, Hugging Face's scans flag no files, and the role pins the commit and sha256 of every file. Eight everyday script requests to each of the four Qwen models (normal and abliterated, Qwen3.8 and Qwen4) produced no encoded commands, remote-exec one-liners or unknown hosts. With thinking off, base `qwen4` refused to repeat private IP addresses (3 of 3); the other three models repeated them correctly. That is evidence, not proof. Do not use huihui's `patch-unsloth` script: it is not needed, and it was not reviewed.
+
+#### Slots on Qwen4: a second slot helps here
+
+The slot collapse measured on Qwen3.8-27B (below) does not happen on this model and backend. Q6 on Vulkan b13435, `--ctx-size 1048576` shared between slots, thinking off, greedy 400-token code generations, two rounds of four per row. Total is tokens over wall time.
+
+| Slots | In flight | Total, MTP on | Per request | Total, MTP off | Per request |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 71.4 | 73.0 | 48.5 | 49.7 |
+| 1 | 4 (queued) | 72.7 | 73.7 | not run | |
+| 2 | 1 | 72.3, 73.5 | 74.2, 75.4 | 48.7 | 49.7 |
+| **2** | **2** | **96.7, 99.0** | 52.4, 52.8 | 71.8 | 37.1 |
+| 4 | 2 | 99.1 | 53.0 | not run | |
+| 4 | 4 | 103.1, 99.9 | 27.4, 26.7 | 104.0 | 27.2 |
+
+Two figures in a cell are two separate loads. Every row scored 8/8 known-answer and 4/4 on short retrieval prompts, with no short or failed replies. Two slots cost about 2 GiB more GTT (54.0 against 51.8 GiB).
+
+- Two slots give about 35% more total throughput than one, and do not slow a lone request. Four add almost nothing over two.
+- MTP is worth 47% at one request in flight, 35% at two, and nothing at four.
+- Slots divide the context: two slots get 524,288 tokens each. The role ships two (`lemonade_qwen4_args`); set `--parallel 1` there to give one request the full 1M.
+- Not tested: concurrent long prompts, or a prefill arriving while another slot decodes.
+
+To turn MTP off, leave the `--spec-*` flags out and load with `merge_args: false`. Appending `--spec-type none` after `--spec-type draft-mtp` in the same argument string leaves MTP running, so check the log for `draft acceptance` lines.
 
 ### The prompt-cache pool — an 11.7x TTFT lever that was switched off by default
 

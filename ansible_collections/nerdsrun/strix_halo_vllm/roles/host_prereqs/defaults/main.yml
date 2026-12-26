@@ -1,5 +1,14 @@
 ---
-strix_halo_image: "docker.io/kyuz0/vllm-therock-gfx1151:latest"
+# Pinned by digest: `latest` moves. This is the
+# rocm10.0.0-torch2.11.0-vllm0.35.0 push of 2026-12-09 (vLLM 0.35.0, TheRock
+# ROCm 10.0, torch 2.11). Keep host_prereqs, podman_service and toolbox_mode
+# on the same digest.
+strix_halo_image: "docker.io/kyuz0/vllm-therock-gfx1151@sha256:07022870f9518409272193456c386948c5c3c599e76881beff35d18231008605"
+# Pull strix_halo_image as part of the prereq checks. The host maintenance
+# playbooks (host_update.yml, host_release_upgrade.yml) reuse this role purely
+# for its hardware checks and turn the pull off, so an OS update never drags a
+# multi-GB image change in with it.
+strix_halo_pull_image: true
 strix_halo_toolbox_name: "vllm"
 strix_halo_target_user: "{{ ansible_user_id }}"
 strix_halo_require_devices: true

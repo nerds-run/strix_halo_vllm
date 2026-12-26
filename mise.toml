@@ -2,7 +2,7 @@
 # https://mise.jdx.dev/tasks/
 
 [tools]
-python = "3.12"
+python = "3.14"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -23,8 +23,8 @@ set -euo pipefail
 echo "==> Installing Ansible toolchain into .venv..."
 python -m ensurepip --upgrade 2>/dev/null || true
 python -m pip install --upgrade pip
-pip install \
-  'ansible-core>=2.17' \
+python -m pip install \
+  'ansible-core>=2.22' \
   'ansible-lint>=24' \
   'molecule>=24' \
   'molecule-plugins[docker]>=24' \
@@ -99,6 +99,14 @@ cd "$COLLECTION_PATH"
 molecule test
 """
 
+[tasks."test:scripts"]
+description = "Unit-test the helper scripts (sweep, correctness scoring)"
+run = "python3 -m unittest discover -s scripts/tests -v"
+
+[tasks."test:correctness"]
+description = "Greedy known-answer, long-context needle and optional refusal checks against a live endpoint (pass args after --)"
+run = "SSH_AUTH_SOCK= python3 scripts/correctness_check.py"
+
 # ---------------------------------------------------------------------------
 # deploy tasks
 # ---------------------------------------------------------------------------
@@ -111,51 +119,57 @@ description = "Deploy the vLLM inference service"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/service.yml -i $INVENTORY"
 
 [tasks."deploy:llamacpp"]
-description = "Deploy llama.cpp Vulkan service — default profile (big: Qwen3.5-122B-A10B)"
+description = "Deploy llama.cpp Vulkan service — default profile (qwen4: Qwen4-35B-A3B)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY"
 
+# Retired 2026-12 (weights deleted, profiles kept): `big` (Qwen3.5-122B-A10B) has
+# no task of its own — `-e llamacpp_model_profile=big` re-downloads ~72 GB.
+[tasks."deploy:llamacpp:qwen4"]
+description = "Deploy llama.cpp — qwen4 profile (Qwen4-35B-A3B MoE VLM, built-in MTP, ~37GB)"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen4"
+
 [tasks."deploy:llamacpp:coder"]
-description = "Deploy llama.cpp — coder profile (Qwen3-Coder-30B-A3B, tool-use)"
+description = "Deploy llama.cpp — coder profile (Qwen3-Coder-30B-A3B) — RETIRED 2026-12, re-downloads ~33 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=coder"
 
 [tasks."deploy:llamacpp:fast"]
-description = "Deploy llama.cpp — fast profile (Qwen3.5-35B-A3B, general+vision)"
+description = "Deploy llama.cpp — fast profile (Qwen3.5-35B-A3B) — RETIRED 2026-12, re-downloads ~21 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=fast"
 
 [tasks."deploy:llamacpp:qwen38"]
-description = "Deploy llama.cpp — qwen38 profile (Qwen3.8-27B dense, VLM, 262K ctx)"
+description = "Deploy llama.cpp — qwen38 profile (Qwen3.8-27B dense, VLM, 262K ctx) — RETIRED 2026-12, re-downloads ~20 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38"
 
 [tasks."deploy:llamacpp:qwen38-fp4"]
-description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmFPX fork, ~2.4x decode)"
+description = "Deploy llama.cpp — qwen38-fp4 (Qwen3.8-27B ROCmFP4 + MTP, ROCmFPX fork, ~2.4x decode) — RETIRED 2026-12, re-downloads ~17 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=qwen38-fp4"
 
 [tasks."deploy:llamacpp:deepseek-v4"]
-description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, ROCm/HIP + DSpark)"
+description = "Deploy llama.cpp — deepseek-v4 (DeepSeek-V4-Flash-0731 284B MoE, Vulkan, 1M ctx)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=deepseek-v4"
 
 [tasks."deploy:llamacpp:nemotron"]
-description = "Deploy llama.cpp — nemotron profile (Nemotron-3-Nano-30B-A3B, coding/agentic)"
+description = "Deploy llama.cpp — nemotron profile (Nemotron-3-Nano-30B-A3B, coding/agentic) — RETIRED 2026-12, re-downloads ~23 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=nemotron"
 
 [tasks."deploy:llamacpp:lightning"]
-description = "Deploy llama.cpp — lightning profile (Nemotron-3.5-Lightning-30B-A3B, fast agentic executor)"
+description = "Deploy llama.cpp — lightning profile (Nemotron-3.5-Lightning-30B-A3B, fast agentic executor) — RETIRED 2026-12, re-downloads ~35 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=lightning"
 
 [tasks."deploy:llamacpp:super"]
-description = "Deploy llama.cpp — super profile (Nemotron-3-Super-120B-A12B, reasoning/planning)"
+description = "Deploy llama.cpp — super profile (Nemotron-3-Super-120B-A12B, reasoning/planning) — RETIRED 2026-12, re-downloads ~63 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=super"
 
 [tasks."deploy:llamacpp:coder-next"]
-description = "Deploy llama.cpp — coder-next profile (Qwen3-Coder-Next-80B-A3B, agentic coding delegation)"
+description = "Deploy llama.cpp — coder-next profile (Qwen3-Coder-Next-80B-A3B, agentic coding delegation) — RETIRED 2026-12, re-downloads ~85 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=coder-next"
 
 [tasks."deploy:llamacpp:minimax"]
-description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agentic/long-context)"
+description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agentic/long-context) — RETIRED 2026-12, re-downloads ~108 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
 [tasks."deploy:llamacpp:glm5"]
-description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5next, ROCm, builds its own image from source)"
+description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, built-in MTP, ~109GB)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=glm5"
 
 [tasks."lemonade:validate"]
@@ -177,6 +191,17 @@ run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVE
 [tasks."deploy:all"]
 description = "Run full deployment (toolbox + service + all components)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/site.yml -i $INVENTORY"
+
+# ---------------------------------------------------------------------------
+# host maintenance (OS layer only — one change per run)
+# ---------------------------------------------------------------------------
+[tasks."host:update"]
+description = "Apply all pending Fedora updates, reboot if kernel/firmware changed, re-verify the GPU stack"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/host_update.yml -i $INVENTORY"
+
+[tasks."host:release-upgrade"]
+description = "dnf system-upgrade to a new Fedora release (default 45) with a btrfs rollback snapshot, then re-verify"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/host_release_upgrade.yml -i $INVENTORY"
 
 # ---------------------------------------------------------------------------
 # verify / uninstall
@@ -272,5 +297,5 @@ fi
 """
 
 [tasks."deploy:lemonade"]
-description = "Deploy Lemonade Server 11.9.0 (model router — Qwen3.8-27B on llama.cpp/ROCm + DeepSeek-V4-Flash on DwarfStar)"
+description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen3.8-27B, its abliterated twin, DeepSeek-V4-Flash)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade.yml -i $INVENTORY"
