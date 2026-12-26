@@ -83,6 +83,34 @@ class Sync(unittest.TestCase):
         self.assertEqual(got["custom_params"]["b"], "2")
         self.assertEqual(ws.template_kwargs(got), {"a": 1, "reasoning_effort": 20})
 
+    def test_only_the_listed_tools_stay_on(self):
+        db = make_db()
+        ws.sync(db, WANT)
+        self.assertEqual(ws.sync(db, {**WANT, "tools": ["time"]}), "restart")
+        got = json.loads(db.execute("select meta from model").fetchone()[0])["builtinTools"]
+        self.assertEqual([k for k, on in got.items() if on], ["time"])
+        self.assertIs(got["todos"], False)
+        self.assertEqual(ws.sync(db, {**WANT, "tools": ["time"]}), "")
+        self.assertEqual(ws.sync(db, {**WANT, "tools": ["time", "files"]}), "restart")
+
+    def test_tools_and_effort_change_together(self):
+        db = make_db()
+        ws.sync(db, WANT)
+        both = {**WANT, "tools": [], "models": [{**WANT["models"][0], "reasoning_effort": "low"}]}
+        self.assertEqual(ws.sync(db, both), "restart")
+        meta = json.loads(db.execute("select meta from model").fetchone()[0])
+        self.assertEqual((meta["osmos_effort"], meta["builtinTools"]["todos"]), ("low", False))
+        self.assertEqual(ws.sync(db, both), "")
+
+    def test_tools_chosen_in_the_ui_are_kept(self):
+        mine = {"builtinTools": {"todos": True}, "osmos_tools": {"todos": False}}
+        self.assertEqual(ws.with_tools(mine, ["time"]), mine)
+        self.assertEqual(ws.with_tools({}, None), {})
+
+    def test_misspelt_tool_is_refused(self):
+        with self.assertRaises(ValueError):
+            ws.with_tools({}, ["websearch"])
+
     def test_no_account_yet_adds_no_model(self):
         db = make_db(users=0)
         ws.sync(db, WANT)

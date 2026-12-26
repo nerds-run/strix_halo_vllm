@@ -13,6 +13,14 @@ import time
 
 DB = "/app/backend/data/webui.db"
 
+# Open WebUI's built-in tool categories (v0.14.3, get_builtin_tools). One that is
+# not listed as false in a model's settings is on, so all have to be named.
+TOOLS = (
+    "artifacts", "automations", "calendar", "canvas", "channels", "chats", "code_interpreter", "files",
+    "image_generation", "knowledge", "memory", "models", "notes", "notifications", "skills", "subagents",
+    "tasks", "time", "todos", "tools", "user_input", "users", "video_generation", "visualizations", "web_search",
+)
+
 
 def connections(urls, keys, url, key):
     """The two parallel lists with url present exactly once, carrying key."""
@@ -28,6 +36,21 @@ def with_usage(meta):
     meta = dict(meta or {})
     meta["capabilities"] = {**(meta.get("capabilities") or {}), "usage": True}
     return meta
+
+
+def with_tools(meta, keep):
+    """Model settings with only the built-in tools in keep; keep=None leaves them alone.
+
+    A selection other than the one this script wrote last was made by hand and stays.
+    """
+    unknown = set(keep or ()) - set(TOOLS)
+    if unknown:
+        raise ValueError("unknown Open WebUI tools: " + ", ".join(sorted(unknown)))
+    now = meta.get("builtinTools")
+    if keep is None or (now and now != meta.get("osmos_tools")):
+        return meta
+    want = {name: name in keep for name in TOOLS}
+    return {**meta, "builtinTools": want, "osmos_tools": want}
 
 
 def template_kwargs(params):
@@ -95,21 +118,23 @@ def sync(db, want):
         row = db.execute("select meta,params from model where id=?", (m["id"],)).fetchone()
         if row:
             old = json.loads(row[0] or "{}")
-            if with_usage(old) != old:
-                db.execute("update model set meta=?, updated_at=? where id=?", (json.dumps(with_usage(old)), now, m["id"]))
+            meta = with_tools(with_usage(old), want.get("tools"))
+            if meta != old:
+                db.execute("update model set meta=?, updated_at=? where id=?", (json.dumps(meta), now, m["id"]))
                 changed = True
             params, effort = json.loads(row[1] or "{}"), profile.get("reasoning_effort")
             new = with_effort(params, effort, old.get("osmos_effort"))
             if new != params:
-                meta = {**with_usage(old), "osmos_effort": effort}
+                meta["osmos_effort"] = effort
                 db.execute("update model set params=?, meta=?, updated_at=? where id=?",
                            (json.dumps(new), json.dumps(meta), now, m["id"]))
                 params_changed = True
         elif admin:  # no account yet: the next deploy adds it
+            meta = with_tools({**with_usage({}), "osmos_effort": profile.get("reasoning_effort")}, want.get("tools"))
             db.execute(
                 "insert into model(id,user_id,base_model_id,name,meta,params,created_at,updated_at,is_active) "
                 "values(?,?,null,?,?,?,?,?,1)",
-                (m["id"], admin[0], m["name"], json.dumps({**with_usage({}), "osmos_effort": profile.get("reasoning_effort")}),
+                (m["id"], admin[0], m["name"], json.dumps(meta),
                  json.dumps(with_effort({}, profile.get("reasoning_effort"))), now, now),
             )
             changed = True
