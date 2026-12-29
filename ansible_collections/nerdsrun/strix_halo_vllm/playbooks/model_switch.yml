@@ -1,6 +1,6 @@
 ---
 # Put another installed model on the GPU. Nothing is downloaded or rebuilt.
-#   mise run model:chunk | model:deepseek | model:qwen4
+#   mise run model:chunk | model:deepseek | model:muse | model:qwen4
 - name: Switch the model on the GPU
   hosts: all
   # host_prereqs, a dependency of the role, needs the facts.

@@ -186,7 +186,7 @@ Two things make this hard to diagnose:
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `osmos_enabled` | bool | `true` | Deploy the role |
-| `osmos_profile` | string | `nemochonk` | The profile a deploy starts: `nemochonk` or `deepseek` |
+| `osmos_profile` | string | `nemochonk` | The profile a deploy starts: `nemochonk`, `deepseek` or `muse` |
 | `osmos_start_on_boot` | bool | `true` | Start `osmos_profile` at login. Writes a drop-in that keeps Lemonade, llama.cpp and vLLM from starting there; `false` removes it |
 | `osmos_installed_profiles` | list | every profile | Profiles to download and install. Dropping one leaves its files on disk |
 | `osmos_port` | int | `8080` | Host port. The same as llama.cpp's, which cannot run at the same time |

@@ -180,16 +180,17 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 
 ## libosmos (the big models)
 
-`mise run deploy:osmos` builds [libosmos](https://github.com/mrsirg97-rgb/libosmos) from a pinned commit and installs two models. One is on the GPU at a time, always on port **8080**:
+`mise run deploy:osmos` builds [libosmos](https://github.com/mrsirg97-rgb/libosmos) from a pinned commit and installs three models. One is on the GPU at a time, always on port **8080**:
 
 | Profile | Model | Disk | Speed | Hard tests | Switch to it |
 |---|---|---|---|---|---|
 | `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~65-70 tok/s | 21/22, none wrong | `mise run model:chunk` |
 | `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~22-37 tok/s | 21/22, one wrong | `mise run model:deepseek` |
+| `muse` | Muse Glimmer 1.5 30B (Meta) | 18 GB | ~40-48 tok/s | 21/22, none wrong | `mise run model:muse` |
 
 `mise run model:qwen4` gives the GPU back to Lemonade. `mise run model:stats` shows what the model is doing.
 
-- **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. Both answered every question at about 800K tokens.
+- **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. Both answered every question at about 800K tokens. Muse is set to 1M too, tested to 131K.
 - **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically, and shows tokens and speed on every reply.
 - **For coding, use an agent such as [opencode](#coding-with-opencode)** rather than the chat: it can build, test and fix.
 - **The engine has no network access** beyond its published port.
@@ -222,6 +223,13 @@ Save the key (`~/osmos/api.env` on the host, the part after `=`) as `~/.config/o
         "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
         "limit": {"context": 1048576, "output": 64000},
         "settings": {"reasoningEffort": "none"}
+      },
+      "muse": {
+        "modelID": "osmos-muse-glimmer-1.5",
+        "name": "Muse Glimmer 1.5 30B",
+        "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
+        "limit": {"context": 1048576, "output": 64000},
+        "settings": {"reasoningEffort": "low"}
       }
     }
   }
@@ -297,9 +305,10 @@ Open WebUI auto-connects to whichever backend is deployed. The container-to-cont
 | `mise run deploy:llamacpp:glm5` | Deploy llama.cpp glm5 profile (retired: re-downloads ~109 GB) |
 | `mise run deploy:llamacpp:deepseek-v4` | Deploy llama.cpp deepseek-v4 profile |
 | `mise run deploy:lemonade` | Deploy Lemonade Server |
-| `mise run deploy:osmos` | Deploy NemoChonk Nano, DeepSeek V4.1 and the System 1 model |
+| `mise run deploy:osmos` | Deploy NemoChonk Nano, DeepSeek V4.1, Muse Glimmer and the System 1 model |
 | `mise run model:chunk` | Put NemoChonk Nano on the GPU |
 | `mise run model:deepseek` | Put DeepSeek V4.1 on the GPU |
+| `mise run model:muse` | Put Muse Glimmer 1.5 on the GPU |
 | `mise run model:qwen4` | Put Lemonade back on the GPU |
 | `mise run model:stats` | Tokens, speed, chats, memory and heat of the osmos model |
 | `mise run deploy:all` | Full deployment |

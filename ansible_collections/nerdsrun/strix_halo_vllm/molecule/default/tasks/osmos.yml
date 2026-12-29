@@ -79,6 +79,8 @@
     that:
       - "'After=osmos-nemochonk.service' in osmos_rendered.deepseek"
       - "'After=osmos-deepseek.service' not in osmos_rendered.nemochonk"
+      - "'After=osmos-deepseek.service' in osmos_rendered.muse"
+      - "'After=osmos-muse.service' not in (osmos_rendered.nemochonk ~ osmos_rendered.deepseek)"
 
 - name: "Render the system1 unit"
   ansible.builtin.set_fact:

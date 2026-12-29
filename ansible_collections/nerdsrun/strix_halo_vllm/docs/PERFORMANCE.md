@@ -820,10 +820,12 @@ Eleven tasks with hidden graders: nine programming problems, one tool-use task (
 | NemoChonk Nano, pass 2 | 11/11 | 0 | 0 | 38 min |
 | DeepSeek V4.1, pass 1 (one task at a time) | 11/11 | 0 | 0 | 80 min |
 | DeepSeek V4.1, pass 2 | 10/11 | 1 | 0 | 48 min |
+| Muse Glimmer 1.5, pass 1 (v0.38.6) | 10/11 | 0 | 1 | 39 min |
+| Muse Glimmer 1.5, pass 2 (v0.38.6) | 11/11 | 0 | 0 | 35 min |
 | `qwen4` (Lemonade), pass 1 | 6/11 | 2 | 3 | 37 min |
 | `qwen4`, 480K-token answers | 2/4, then stopped | 2 | 0 | n/a |
 
-- **NemoChonk is the default.** Both big models solved 21 of 22; NemoChonk's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to call either one better.
+- **NemoChonk is the default.** All three osmos models solved 21 of 22; NemoChonk's and Muse's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to rank them, and tests that all three nearly max out cannot separate them.
 - **More room did not fix `qwen4`.** With 480K tokens it finished the regex task it had run out on, using 36,996, and got it wrong. It also failed the cron task it had passed before.
 - All passes except DeepSeek's first ran two tasks at a time.
 
@@ -833,6 +835,7 @@ Eleven tasks with hidden graders: nine programming problems, one tool-use task (
 |---|---|---|---|
 | NemoChonk Nano | 65-73 tok/s | 45-49 tok/s | 38 s (v0.35.5) |
 | DeepSeek V4.1 | 31-37 tok/s on code, 22-25 on prose | 16-25 tok/s | 90 s (v0.35.5) |
+| Muse Glimmer 1.5 | 40-48 tok/s | 34-41 tok/s | not measured |
 | `qwen4` | ~75 tok/s | 37-50 tok/s | not measured |
 
 DeepSeek's figures are 700-token answers on 2026-12-25; one code answer at effort `high` came in at 23. The hard-test runs two days earlier showed 40-47 for one chat and 26-31 for two, which later runs did not reproduce. The cause is not known.
@@ -862,6 +865,8 @@ Six questions on one long log: facts, a correction, and sums over scattered entr
 
 NemoChonk left at least 44 GiB of RAM available throughout. These are first reads; a follow-up in the same chat reuses the cache.
 
+Muse Glimmer was only tested to 131K tokens. It found the hidden fact, but took 264 s to read and answer, against 70 s for NemoChonk and 166 s for DeepSeek on the same check. It is dense, so every word uses all 30B weights: the hard tests peaked at 85 °C on the GPU and 151 W.
+
 ### Building an app
 
 The same six steps to a Go/Fyne desktop weather app, compile errors fed back each time:
@@ -870,6 +875,7 @@ The same six steps to a Go/Fyne desktop weather app, compile errors fed back eac
 |---|---|---|---|---|
 | NemoChonk, effort `low` | 18 min | 60,076 (31,181 thinking) | 3 | Correct data; unreadable in dark mode |
 | DeepSeek V4.1, thinking off | 40 min | ~42,000 | 6 | Better looking; current temperature always 0, favourites lost on restart |
+| Muse Glimmer, effort `low` (v0.38.6) | 11 min | 33,284 (1,556 thinking) | 4 | Correct data and a tidy dark design; search box a few letters wide, favourites lost on restart |
 
 NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
 

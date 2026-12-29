@@ -164,5 +164,33 @@ osmos_profiles:
         size: 4253301856
         sha256: 1b73ab3525bfc3bb37e086de6ae155636bd2b43d5b810e38b9a0092c84bf04cb
 
+  # Dense 30B, the small one: a quarter of NemoChonk's download, but slower to
+  # write and to read, and it runs the GPU hotter.
+  muse:
+    title: "Muse Glimmer 1.5 30B"
+    pack: muse-glimmer-1.5
+    # low, medium, high or xhigh. This model cannot turn thinking off.
+    reasoning_effort: low
+    repo: meta-models/Muse-Glimmer-1.5-30B-GGUF
+    revision: 916bf4e6737f6e99751310a7d4c569f21da516aa
+    dir: muse-glimmer
+    config:
+      model: "{models}/muse-glimmer/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+      drafter: "{models}/muse-glimmer/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+      max_context: 1048576
+      max_tokens: 4096
+      parallel: 2
+      temperature: 1.0
+      top_p: 0.95
+      top_k: 64
+      fill_gib: 20
+    files:
+      - path: Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+        size: 15686273440
+        sha256: ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91
+      - path: dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+        size: 1883980192
+        sha256: f60ab6dee1087d830cea161e8b9aa0190fe4e1dd857a78caa892aa2664f461d2
+
 # Which profiles to install. Dropping one leaves its weights on disk.
 osmos_installed_profiles: "{{ osmos_profiles.keys() | list }}"

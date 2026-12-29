@@ -189,7 +189,7 @@ description = "Lemonade, retired Qwen3.8 only: 3 slot(s) x 262144 ctx (triple pr
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVENTORY -e lemonade_slot_profile=triple"
 
 [tasks."deploy:osmos"]
-description = "Deploy libosmos: NemoChonk Nano 95B (default) and DeepSeek V4.1 Flash, plus the System 1 decision model"
+description = "Deploy libosmos: NemoChonk Nano 95B (default), DeepSeek V4.1 Flash and Muse Glimmer 1.5, plus the System 1 decision model"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/osmos.yml -i $INVENTORY"
 
 [tasks."model:chunk"]
@@ -199,6 +199,10 @@ run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENT
 [tasks."model:deepseek"]
 description = "Put DeepSeek V4.1 Flash on the GPU"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=deepseek"
+
+[tasks."model:muse"]
+description = "Put Muse Glimmer 1.5 30B on the GPU"
+run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/model_switch.yml -i $INVENTORY -e model_target=muse"
 
 [tasks."model:qwen4"]
 description = "Put Lemonade (qwen4 and the rest) back on the GPU"

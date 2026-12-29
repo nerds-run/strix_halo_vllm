@@ -749,7 +749,7 @@ From 2026.49, `llamacpp_args` and `merge_args` in `POST /api/v1/models/{id}/opti
 ## libosmos (`deploy:osmos`)
 
 ```bash
-systemctl --user status osmos-nemochonk        # or osmos-deepseek
+systemctl --user status osmos-nemochonk        # or osmos-deepseek, osmos-muse
 journalctl --user -u osmos-nemochonk -n 50
 systemctl --user reset-failed osmos-nemochonk  # after repeated failures
 ```
