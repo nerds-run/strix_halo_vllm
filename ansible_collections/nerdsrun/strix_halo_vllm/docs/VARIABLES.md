@@ -197,7 +197,7 @@ Two things make this hard to diagnose:
 | `osmos_webui_container` | string | `openwebui_container_name` | The container to configure |
 | `osmos_webui_tools` | list | `[web_search, code_interpreter, files, time]` | Open WebUI's built-in tools both models may use; the rest are switched off. `[]` is none, `null` leaves them alone. Web search and code also need their switch in the chat. A choice made in Open WebUI is kept |
 | `osmos_webui_token_line` | bool | `true` | Show tokens, speed and context use on every Open WebUI reply whose server reports them. The role turns that on for the osmos models. A global filter function; the text is a status line, so the model never reads it. Switched off under Admin Panel > Functions, it stays off |
-| `osmos_commit` | string | `b355dd54...` | libosmos commit to build (v0.35.5) |
+| `osmos_commit` | string | `a554e429...` | libosmos commit to build (v0.38.6) |
 | `osmos_repo` | string | `https://github.com/mrsirg97-rgb/libosmos.git` | Source repository |
 | `osmos_base_image` | string | `docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0b...` | ROCm 10.2.0 build and runtime image, 23 GB |
 | `osmos_build_jobs` | int | `12` | Parallel compile jobs |

@@ -831,11 +831,24 @@ Eleven tasks with hidden graders: nine programming problems, one tool-use task (
 
 | | One chat | Two chats, each | Reading a fresh 76K document |
 |---|---|---|---|
-| NemoChonk Nano | ~50 tok/s | 36-42 tok/s | 38 s |
-| DeepSeek V4.1 | 31-37 tok/s on code, 22-25 on prose | 16-25 tok/s | 90 s |
+| NemoChonk Nano | 65-73 tok/s | 45-49 tok/s | 38 s (v0.35.5) |
+| DeepSeek V4.1 | 31-37 tok/s on code, 22-25 on prose | 16-25 tok/s | 90 s (v0.35.5) |
 | `qwen4` | ~75 tok/s | 37-50 tok/s | not measured |
 
 DeepSeek's figures are 700-token answers on 2026-12-25; one code answer at effort `high` came in at 23. The hard-test runs two days earlier showed 40-47 for one chat and 26-31 for two, which later runs did not reproduce. The cause is not known.
+
+#### Engine v0.35.5 → v0.38.6 (2026-12-29)
+
+The same prompts at temperature 0, 700-token answers, in the order old, new, new, old:
+
+| | One chat, three prompts | Two chats, each | CPU |
+|---|---|---|---|
+| NemoChonk, v0.35.5 | 55.0 / 52.3 / 57.1 tok/s | 38.2 / 34.0 | 71 °C |
+| NemoChonk, v0.38.6 | 68.7 / 64.9 / 73.2 tok/s (+24-28%) | 49.0 / 44.9 (+28-32%) | 75 °C |
+| DeepSeek V4.1, v0.35.5 | 27.1 / 28.3 / 29.1 tok/s | 25.2 / 17.0 | 77 °C |
+| DeepSeek V4.1, v0.38.6 | 27.0 / 28.2 / 28.8 tok/s | 25.1 / 16.9 | 77 °C |
+
+The one-chat text was identical on both versions for both models. On v0.38.6 both also passed 11/11 known answers, a tool call, and retrieval at 8K, 32K and 131K tokens. The other libosmos results in this section are from v0.35.5 and were not repeated.
 
 ### Long context
 

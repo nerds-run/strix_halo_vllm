@@ -184,7 +184,7 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 
 | Profile | Model | Disk | Speed | Hard tests | Switch to it |
 |---|---|---|---|---|---|
-| `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~50 tok/s | 21/22, none wrong | `mise run model:chunk` |
+| `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~65-70 tok/s | 21/22, none wrong | `mise run model:chunk` |
 | `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~22-37 tok/s | 21/22, one wrong | `mise run model:deepseek` |
 
 `mise run model:qwen4` gives the GPU back to Lemonade. `mise run model:stats` shows what the model is doing.

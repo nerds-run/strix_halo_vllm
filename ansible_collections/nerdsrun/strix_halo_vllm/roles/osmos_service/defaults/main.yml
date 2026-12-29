@@ -20,7 +20,7 @@ osmos_dir: "~/osmos"
 
 # ---- engine ---------------------------------------------------------------
 # Built on the host from a pinned commit; upstream publishes no image.
-osmos_commit: "b355dd54c791ee381acc7af85a9c0b2aecfbbab2"  # v0.35.5
+osmos_commit: "a554e42922f64eef78fa8f07059aedd6ea3c57e7"  # v0.38.6
 osmos_repo: "https://github.com/mrsirg97-rgb/libosmos.git"
 osmos_base_image: "docker.io/rocm/dev-ubuntu-24.04@sha256:21801c0ba1bc4aba31f81ab11fe576c43daa7f2c7f42bac7baaa4d2f75273f86"
 osmos_build_jobs: 12
