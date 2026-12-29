@@ -164,17 +164,13 @@ lemonade_config:
   global_timeout: 3600
   extra_models_dir: "{{ lemonade_extra_models_mount if lemonade_extra_models_host_dir | length > 0 else '' }}"
 
-# Models Lemonade downloads itself. Names must match `lemonade list` exactly.
-#
-# Qwen3.8-27B is deliberately downloaded even though ~/models already holds
-# the same GGUF and it is visible via extra_models_dir. The catalog entry is
-# not equivalent to the bare file: it declares the `mmproj` sidecar (vision)
-# and carries the `mtp` label that switches on speculative decoding. That is
-# where 26.95 tok/s at a 7.7K prompt comes from, against 12.3 for the same
-# weights on the Vulkan `qwen38` profile. An auto-discovered extra.* entry is
-# a bare GGUF with neither. ~17 GB is the price of vision plus ~2x decode.
-lemonade_models:
-  - Qwen3.8-27B-GGUF
+# Catalog models Lemonade downloads itself. Names must match `lemonade list`
+# exactly. Prefer extra_models_dir unless the catalog entry adds something a bare
+# GGUF lacks. Qwen3.8-27B-GGUF does (the `mmproj` for vision, the `mtp` label for
+# speculative decoding: 26.95 tok/s against 12.3). It was retired in 2026-12 in
+# favour of qwen4 and its weights deleted. Adding it here downloads ~18 GB again;
+# lemonade:slots:* and lemonade:validate need it.
+lemonade_models: []
 
 # Models that must resolve in the catalog but are NOT downloaded here —
 # they come from extra_models_dir, already on disk for llamacpp_service.
@@ -192,6 +188,7 @@ lemonade_aliases: {}
 # nothing now. A deploy removes them.
 lemonade_retired_aliases:
   - deepseek-v4
+  - qwen38-abliterated
 
 # Custom user.* models: a Hugging Face checkpoint Lemonade registers into
 # user_models.json (in the lemonade-config volume, so it survives a container
@@ -212,17 +209,16 @@ lemonade_retired_aliases:
 # Registered only when absent from `lemonade list --downloaded`. To change an
 # entry's definition, delete the model first (`lemonade delete <name>`).
 #
-# Huihui-Qwen3.8-27B-abliterated: Qwen3.8-27B with the refusal direction
-# ablated (huihui-ai). Same qwen35 geometry as the base (65 blocks, 4 KV
-# heads) and it keeps the MTP (nextn) tensors, so slot options and MTP carry
-# over unchanged. 17.4 GB. Selecting it evicts the resident model.
-lemonade_user_models:
-  - name: user.Qwen3.8-27B-abliterated
-    checkpoint: "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf"
-    mmproj: "mmproj-model-bf16.gguf"
-    labels: [chat, reasoning, vision, tool-calling, mtp]
-    alias: qwen38-abliterated
-    slot_options: true
+# None by default. The abliterated Qwen3.8-27B was retired in 2026-12 in favour
+# of qwen4-abliterated. This entry brings it back (18 GB, same geometry as the
+# base, so the slot options carry over):
+#   - name: user.Qwen3.8-27B-abliterated
+#     checkpoint: "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf"
+#     mmproj: "mmproj-model-bf16.gguf"
+#     labels: [chat, reasoning, vision, tool-calling, mtp]
+#     alias: qwen38-abliterated     # also drop it from lemonade_retired_aliases
+#     slot_options: true
+lemonade_user_models: []
 
 # Models kept as plain files under lemonade_extra_models_host_dir, one flat
 # directory each. Lemonade finds them through extra_models_dir, names them after

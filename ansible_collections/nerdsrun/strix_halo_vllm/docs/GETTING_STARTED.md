@@ -187,7 +187,7 @@ mise run deploy:llamacpp:minimax  # MiniMax-M2.7 229B/10B (28.1 tok/s, ~108 GB �
 mise run deploy:llamacpp:qwen38   # Qwen3.8-27B dense VLM (12.3 tok/s, vision + 262K ctx)
 
 mise run deploy:llamacpp:deepseek-v4 # retired: DeepSeek-V4-Flash-0731 284B, re-downloads ~97 GB
-mise run deploy:llamacpp:glm5     # GLM-5.3-Flash 320B (32.2 tok/s with built-in MTP, ctx 32768)
+mise run deploy:llamacpp:glm5     # retired: re-downloads ~109 GB. GLM-5.3-Flash 320B (32.2 tok/s with built-in MTP, ctx 32768)
 
 # --- llama.cpp (ROCm/HIP backend — this profile overrides the image) ---
 mise run deploy:llamacpp:qwen38-fp4  # Qwen3.8-27B ROCmFP4 + MTP (29.1 tok/s on code, no vision)
@@ -300,7 +300,7 @@ mise run deploy:llamacpp:minimax     # MiniMax-M2.7 229B
 mise run deploy:llamacpp:qwen38      # Qwen3.8-27B (vision, 262K ctx)
 mise run deploy:llamacpp:qwen38-fp4  # Qwen3.8-27B fast (ROCm, no vision)
 mise run deploy:llamacpp:deepseek-v4 # DeepSeek-V4-Flash 284B (retired)
-mise run deploy:llamacpp:glm5        # GLM-5.3-Flash 320B (built-in MTP)
+mise run deploy:llamacpp:glm5        # GLM-5.3-Flash 320B (built-in MTP) (retired)
 
 # Only one profile serves at a time — they share the llamacpp-server unit and
 # port 8080, so deploying one replaces whatever was running. On a 128 GB box

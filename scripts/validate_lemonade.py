@@ -51,6 +51,15 @@ F = ("The deployment runs llama.cpp behind Lemonade on an AMD Ryzen AI Max 395 "
 ok = lambda b: "PASS" if b else "**FAIL**"
 results = []
 
+try:
+    with urllib.request.urlopen(f"http://{H}:{P}/api/v1/models", timeout=15) as _r:
+        _have = [m["id"] for m in json.load(_r)["data"]]
+except OSError as e:
+    sys.exit(f"Lemonade does not answer on {H}:{P}: {e}")
+if M not in _have:
+    sys.exit(f"{M} is not installed. These checks are for Qwen3.8-27B, retired 2026-12: "
+             "add it to lemonade_models and run deploy:lemonade first.")
+
 def ssh(c):
     tgt = f"{_args.ssh_user}@{H}" if _args.ssh_user else H
     r = subprocess.run(["ssh","-i",KEY,"-o","BatchMode=yes",tgt,c],

@@ -653,19 +653,15 @@
               --ssd-streaming on available GTT, re-measure before restoring
               it, and update this assertion with the new numbers.
 
-        # Downloading a model that extra_models_dir already exposes wastes
-        # tens of GB. The one deliberate exception is Qwen3.8-27B, whose
-        # catalog entry adds the mmproj sidecar and the mtp label that a bare
-        # auto-discovered GGUF does not carry.
-        - name: "Assert only the catalog-enriched model is downloaded"
+        # Their weights were deleted from the box, so a default here would
+        # download them again on the next deploy.
+        - name: "Assert the retired Qwen3.8 models are not downloaded by default"
           ansible.builtin.assert:
             that:
-              - lemonade_models == ['Qwen3.8-27B-GGUF']
-            fail_msg: >-
-              lemonade_models should hold only models whose catalog entry adds
-              something the raw GGUF lacks (vision projector, mtp label).
-              Anything already under llamacpp_model_dir belongs in
-              lemonade_required_models, which costs no disk.
+              - lemonade_models == []
+              - lemonade_user_models == []
+              - "'qwen38-abliterated' in lemonade_retired_aliases"
+            fail_msg: "Qwen3.8-27B was retired in favour of qwen4; opt in from the inventory instead."
 
         # A user.* entry is the one way to add an off-catalog model WITH its
         # vision projector and MTP. Lemonade rejects a name outside `user.`
@@ -698,17 +694,6 @@
           loop: "{{ lemonade_local_models }}"
           loop_control:
             label: "{{ item.name }}"
-
-        - name: "Assert the abliterated Qwen3.8 is offered with vision and MTP"
-          ansible.builtin.assert:
-            that:
-              - abliterated | length == 1
-              - "'mtp' in abliterated[0].labels"
-              - "'vision' in abliterated[0].labels"
-              - abliterated[0].alias == 'qwen38-abliterated'
-              - abliterated[0].slot_options | bool
-          vars:
-            abliterated: "{{ lemonade_user_models | selectattr('name', 'search', 'abliterated') | list }}"
 
         - name: "Assert models on disk are mounted, not re-downloaded"
           ansible.builtin.assert:

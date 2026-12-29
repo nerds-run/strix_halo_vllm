@@ -119,7 +119,7 @@ description = "Deploy the vLLM inference service"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/service.yml -i $INVENTORY"
 
 [tasks."deploy:llamacpp"]
-description = "Deploy llama.cpp Vulkan service — default profile (qwen4: Qwen4-35B-A3B)"
+description = "Deploy llama.cpp Vulkan service — default profile (qwen4: Qwen4-35B-A3B, downloads ~37 GB)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY"
 
 # Retired 2026-12 (weights deleted, profiles kept): `big` (Qwen3.5-122B-A10B) has
@@ -169,23 +169,23 @@ description = "Deploy llama.cpp — minimax profile (MiniMax-M2.7 229B/10B, agen
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=minimax"
 
 [tasks."deploy:llamacpp:glm5"]
-description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, built-in MTP, ~109GB)"
+description = "Deploy llama.cpp — glm5 profile (GLM-5.3-Flash 320B/18B glm5-next, mainline llama.cpp on Vulkan, built-in MTP) — RETIRED 2026-12, re-downloads ~109 GB"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/llamacpp.yml -i $INVENTORY -e llamacpp_model_profile=glm5"
 
 [tasks."lemonade:validate"]
-description = "Check the live Lemonade config against every number in PERFORMANCE.md (read-only)"
+description = "Check the live Lemonade config against every number in PERFORMANCE.md (read-only; needs the retired Qwen3.8)"
 run = "SSH_AUTH_SOCK= .venv/bin/python3 scripts/validate_lemonade.py"
 
 [tasks."lemonade:slots:1"]
-description = "Lemonade: 1 slot(s) x 262144 ctx (single profile)"
+description = "Lemonade, retired Qwen3.8 only: 1 slot(s) x 262144 ctx (single profile)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVENTORY -e lemonade_slot_profile=single"
 
 [tasks."lemonade:slots:2"]
-description = "Lemonade: 2 slot(s) x 262144 ctx (dual profile)"
+description = "Lemonade, retired Qwen3.8 only: 2 slot(s) x 262144 ctx (dual profile)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVENTORY -e lemonade_slot_profile=dual"
 
 [tasks."lemonade:slots:3"]
-description = "Lemonade: 3 slot(s) x 262144 ctx (triple profile)"
+description = "Lemonade, retired Qwen3.8 only: 3 slot(s) x 262144 ctx (triple profile)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade_slots.yml -i $INVENTORY -e lemonade_slot_profile=triple"
 
 [tasks."deploy:osmos"]
@@ -317,5 +317,5 @@ fi
 """
 
 [tasks."deploy:lemonade"]
-description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen4-35B-A3B, Qwen3.8-27B and their abliterated twins)"
+description = "Deploy Lemonade Server 2026.50.10 (model router on llama.cpp/ROCm — Qwen4-35B-A3B and its abliterated twin)"
 run = "SSH_AUTH_SOCK= ansible-playbook $PLAYBOOK_DIR/lemonade.yml -i $INVENTORY"

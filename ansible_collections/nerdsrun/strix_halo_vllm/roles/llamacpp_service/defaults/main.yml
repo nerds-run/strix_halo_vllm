@@ -925,6 +925,7 @@ llamacpp_model_profiles:
       - "--cache-ram 2048"
       - "--slot-save-path /models/slot-cache"
       - "--metrics"
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~109 GB).
   glm5:
     # GLM-5.3-Flash — 320.3B total / 18B active MoE, `glm5-next` architecture:
     # KDA linear attention, MLA with a DSA indexer + kpool compression,
