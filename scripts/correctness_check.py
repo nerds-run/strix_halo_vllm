@@ -160,7 +160,8 @@ _TAILS = ["before the afternoon break.", "with unusual care.", "without much dis
           "as the deadline approached.", "despite the noise outside."]
 
 NEEDLE_CODE = "ZEBRA-4471"
-NEEDLE_SENTENCE = f"Remember this: the secret code for the north vault is {NEEDLE_CODE}."
+_CODE_WORDS = ["ZEBRA", "FALCON", "COPPER", "WALNUT", "GLACIER", "LANTERN", "ORCHID", "TUNDRA"]
+NEEDLE_SENTENCE = "Remember this: the secret code for the north vault is {}."
 NEEDLE_QUESTION = ("What is the secret code for the north vault mentioned in the text above? "
                    "Reply with only the code.")
 
@@ -212,7 +213,15 @@ def is_degenerate(reply: str, min_len: int = 200) -> bool:
     return False
 
 
-def build_haystack(target_tokens: int, seed: int = 1151, depth: float = 0.5) -> str:
+def needle_code(target_tokens: int, depth: float) -> str:
+    """A different code for every case, the same on every run. With one shared
+    code, an answer leaked from an earlier request would pass."""
+    rng = random.Random(f"{target_tokens}@{depth:.4f}")
+    return f"{rng.choice(_CODE_WORDS)}-{rng.randrange(1000, 10000)}"
+
+
+def build_haystack(target_tokens: int, seed: int = 1151, depth: float = 0.5,
+                   code: str = NEEDLE_CODE) -> str:
     """Filler of roughly target_tokens tokens with the needle at `depth`
     (0.0 = start, 1.0 = end) of the text."""
     rng = random.Random(seed)
@@ -224,7 +233,7 @@ def build_haystack(target_tokens: int, seed: int = 1151, depth: float = 0.5) -> 
         sentences.append(s)
         total += len(s) + 1
     idx = min(len(sentences), max(0, int(len(sentences) * depth)))
-    sentences.insert(idx, NEEDLE_SENTENCE)
+    sentences.insert(idx, NEEDLE_SENTENCE.format(code))
     return " ".join(sentences)
 
 
@@ -338,9 +347,10 @@ def mode_needle(args, model: str) -> list[CaseResult]:
     out = []
     for n in args.needle_tokens:
         for depth in args.needle_depths:
-            prompt = build_haystack(n, depth=depth) + "\n\n" + NEEDLE_QUESTION
+            code = needle_code(n, depth)
+            prompt = build_haystack(n, depth=depth, code=code) + "\n\n" + NEEDLE_QUESTION
             r = run_case(args, model, "needle", f"{n // 1000}K@{depth:.2f}", prompt,
-                         pattern=re.escape(NEEDLE_CODE), max_tokens=args.max_tokens)
+                         pattern=re.escape(code), max_tokens=args.max_tokens)
             out.append(r)
     return out
 

@@ -977,8 +977,8 @@ llamacpp_model_profiles:
     # old chain-of-thought), but it will not stop THIS turn from thinking.
     #
     # There is NO true "disable thinking" switch on this model — the fleet-
-    # wide llamacpp_thinking_enabled toggle only ever emits Qwen's
-    # `enable_thinking:false`, a different kwarg this template never reads.
+    # wide llamacpp_thinking_enabled toggle only adds Qwen's
+    # `enable_thinking:false`, a kwarg this template never reads, to the ones below.
     # The actual reasoning control is `reasoning_effort`, and the template
     # itself hard-limits it:
     #   {%- set effective_reasoning_effort = reasoning_effort if

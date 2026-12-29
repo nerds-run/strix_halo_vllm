@@ -123,6 +123,13 @@
   tags:
     - lemonade
 
+# Local models live in the mounted directory, so without the mount there are none.
+- name: Resolve the local models
+  ansible.builtin.set_fact:
+    lemonade_service_local_models: "{{ lemonade_local_models if lemonade_extra_models_host_dir | length > 0 else [] }}"
+  tags:
+    - lemonade
+
 - name: Pull Lemonade Server container image
   ansible.builtin.command:
     cmd: "podman pull {{ lemonade_image }}"
@@ -300,9 +307,23 @@
     state: directory
     mode: "0755"
   become: false
-  loop: "{{ lemonade_local_models }}"
+  loop: "{{ lemonade_service_local_models }}"
   loop_control:
     label: "{{ item.name }}"
+  when: lemonade_enabled | bool
+  tags:
+    - lemonade
+
+# Looked up before the clone step, so a cloned file still has its checksum verified.
+- name: Look for the local model files
+  ansible.builtin.stat:
+    path: "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
+    get_checksum: false
+  become: false
+  loop: "{{ lemonade_service_local_models | subelements('files') }}"
+  loop_control:
+    label: "{{ item.1.dest }}"
+  register: lemonade_service_local_files
   when: lemonade_enabled | bool
   tags:
     - lemonade
@@ -317,28 +338,30 @@
     creates: "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
     removes: "{{ lemonade_service_extra_dir }}/{{ item.1.clone }}"
   become: false
-  loop: "{{ lemonade_local_models | subelements('files') | selectattr('1.clone', 'defined') | list }}"
+  loop: "{{ lemonade_service_local_models | subelements('files') | selectattr('1.clone', 'defined') | list }}"
   loop_control:
     label: "{{ item.1.dest }}"
   when: lemonade_enabled | bool
   tags:
     - lemonade
 
-# force: false downloads only when the file is absent, so a converge does not
-# re-hash 100+ GB. The checksum is verified before the file reaches its path.
+# Skips files that were already there: get_url would re-hash 100+ GB on every
+# converge. A new file is verified before it reaches its path.
 - name: Download local model files
   ansible.builtin.get_url:
-    url: "{{ item.1.url }}"
-    dest: "{{ lemonade_service_extra_dir }}/{{ item.0.name }}/{{ item.1.dest }}"
-    checksum: "sha256:{{ item.1.sha256 }}"
+    url: "{{ item.item.1.url }}"
+    dest: "{{ lemonade_service_extra_dir }}/{{ item.item.0.name }}/{{ item.item.1.dest }}"
+    checksum: "sha256:{{ item.item.1.sha256 }}"
     force: false
     mode: "0644"
     timeout: 120
   become: false
-  loop: "{{ lemonade_local_models | subelements('files') }}"
+  loop: "{{ lemonade_service_local_files.results }}"
   loop_control:
-    label: "{{ item.1.dest }}"
-  when: lemonade_enabled | bool
+    label: "{{ item.item.1.dest }}"
+  when:
+    - lemonade_enabled | bool
+    - not item.stat.exists
   tags:
     - lemonade
 
@@ -446,7 +469,7 @@
     {{ lemonade_aliases | dict2items
        + (lemonade_user_models | selectattr('alias', 'defined')
           | items2dict(key_name='alias', value_name='name') | dict2items)
-       + (lemonade_local_models | selectattr('alias', 'defined')
+       + (lemonade_service_local_models | selectattr('alias', 'defined')
           | items2dict(key_name='alias', value_name='name') | dict2items) }}
   register: lemonade_service_alias
   changed_when: true
@@ -587,7 +610,7 @@
     headers: "{{ lemonade_slot_auth_headers }}"
     status_code: 200
   become: false
-  loop: "{{ lemonade_local_models }}"
+  loop: "{{ lemonade_service_local_models }}"
   loop_control:
     label: "{{ item.name }}"
   register: lemonade_service_local_opts

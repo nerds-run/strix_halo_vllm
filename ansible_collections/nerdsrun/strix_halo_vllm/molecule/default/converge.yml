@@ -420,6 +420,23 @@
           loop_control:
             label: "{{ item.key }}"
 
+        # template_vars, because include_vars above outranks task vars.
+        - name: "Assert turning thinking off keeps a profile's own template kwargs"
+          ansible.builtin.assert:
+            that:
+              - _own | length > 0
+              - "('--chat-template-kwargs ' ~ \"'\" ~ (_own | combine({'enable_thinking': false}) | to_json) ~ \"'\") in _off"
+            quiet: true
+          vars:
+            _own: "{{ llamacpp_model_profiles['glm5'].chat_template_kwargs }}"
+            _off: >-
+              {{ lookup('ansible.builtin.template',
+                        playbook_dir ~ '/../../roles/llamacpp_service/templates/llamacpp-server.container.j2',
+                        template_vars={'llamacpp_active': llamacpp_model_profiles['glm5'],
+                                       'llamacpp_thinking_enabled': false,
+                                       'llamacpp_service_model_dir_expanded': '/tmp/models',
+                                       'llamacpp_service_repo_dir': 'x'}) }}
+
         - name: "Read rendered units"
           ansible.builtin.slurp:
             src: "{{ _render_dir.path }}/{{ item.key }}.container"
