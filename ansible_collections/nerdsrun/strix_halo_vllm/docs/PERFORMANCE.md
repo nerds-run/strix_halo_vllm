@@ -877,7 +877,7 @@ The same six steps to a Go/Fyne desktop weather app, compile errors fed back eac
 | DeepSeek V4.1, thinking off | 40 min | ~42,000 | 6 | Better looking; current temperature always 0, favourites lost on restart |
 | Muse Glimmer, effort `low` (v0.38.6) | 11 min | 33,284 (1,556 thinking) | 4 | Correct data and a tidy dark design; search box a few letters wide, favourites lost on restart |
 
-NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
+NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. Muse Glimmer fixed three bugs in its own app the same way (search box width, favourites lost on restart, a stray character) in 2.5 minutes, ~7,200 tokens and 40 tool calls, with nothing else broken. The bugs were different and smaller, so the times do not compare. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
 
 ### System 1 decision models
 
