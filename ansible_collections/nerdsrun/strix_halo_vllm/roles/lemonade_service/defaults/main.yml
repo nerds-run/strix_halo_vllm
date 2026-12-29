@@ -29,8 +29,8 @@ lemonade_container_name: lemonade-server
 #     (`--spec-type draft-mtp --parallel 1`); the role's merge_args POST still
 #     layers the slot/cache args on top.
 #
-# Rollback: the previous pin, 11.9.0 (b10707, ROCm 7.14), is tagged on the box
-# as localhost/pin/lemonade:11.9.0 (sha256:7c780707...).
+# Do not roll back to the previous pin, 11.9.0: it leaks earlier requests into
+# long thinking prompts (docs/STATE-LEAK-REPRO.md).
 #
 # HRX is NOT enabled here. It is AMD's HRX runtime in early access, Linux and
 # gfx1100/gfx1151 only — which is exactly this hardware — claiming 30-50%

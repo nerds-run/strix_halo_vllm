@@ -15,8 +15,7 @@
 #
 # Digest below == llama.cpp build 13441 (commit 6a56d78b9, the
 # vulkan-radv_20261217T202712 push; multi-arch index digest). The previous pin,
-# build 10400, is what the older docs/PERFORMANCE.md tables were measured on —
-# it is tagged on the box as localhost/pin/vulkan-radv:b10400 for rollback.
+# build 10400, is what the older docs/PERFORMANCE.md tables were measured on.
 # b13441 is past b10875, so it takes --load-mode, not --no-mmap / -dio (see
 # llamacpp_legacy_mmap_flags below).
 #
