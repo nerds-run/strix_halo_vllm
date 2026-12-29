@@ -39,7 +39,7 @@
     osmos_paths: >-
       {%- set out = [] -%}
       {%- for p in osmos_profiles | dict2items -%}
-      {%- for v in p.value.config.values() if v is string and v.startswith('{models}') -%}
+      {%- for v in (p.value.config.values() | list + [(p.value.config.vision | default({})).mmproj | default('')]) if v is string and v.startswith('{models}') -%}
       {%- set _ = out.append([p, v]) -%}
       {%- endfor -%}{%- endfor -%}
       {{ out }}

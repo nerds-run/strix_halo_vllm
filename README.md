@@ -192,6 +192,7 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 
 - **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. Both answered every question at about 800K tokens. Muse is set to 1M too, tested to 131K.
 - **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically, and shows tokens and speed on every reply.
+- **Images** work with NemoChonk and Muse, not DeepSeek. No model here takes video yet.
 - **For coding, use an agent such as [opencode](#coding-with-opencode)** rather than the chat: it can build, test and fix.
 - **The engine has no network access** beyond its published port.
 - **Saved prompt caches** in `~/osmos/state` make a returning chat start fast. The engine limits them to 16 GB per model and 7 days.
@@ -213,7 +214,7 @@ Save the key (`~/osmos/api.env` on the host, the part after `=`) as `~/.config/o
       "chunk": {
         "modelID": "osmos-nemochonk-nano",
         "name": "NemoChonk Nano 95B",
-        "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
+        "capabilities": {"tools": true, "input": ["text", "image"], "output": ["text"]},
         "limit": {"context": 1048576, "output": 64000},
         "settings": {"reasoningEffort": "low"}
       },
@@ -227,7 +228,7 @@ Save the key (`~/osmos/api.env` on the host, the part after `=`) as `~/.config/o
       "muse": {
         "modelID": "osmos-muse-glimmer-1.5",
         "name": "Muse Glimmer 1.5 30B",
-        "capabilities": {"tools": true, "input": ["text"], "output": ["text"]},
+        "capabilities": {"tools": true, "input": ["text", "image"], "output": ["text"]},
         "limit": {"context": 1048576, "output": 64000},
         "settings": {"reasoningEffort": "low"}
       }
