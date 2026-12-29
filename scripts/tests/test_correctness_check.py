@@ -5,10 +5,12 @@ The parts that talk to a live server are not exercised here.
 
 Run:  python3 -m unittest discover -s scripts/tests -v
 """
+import argparse
 import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -110,6 +112,22 @@ class TestHaystack(unittest.TestCase):
 
     def test_deterministic_for_a_seed(self):
         self.assertEqual(cc.build_haystack(2000, seed=7), cc.build_haystack(2000, seed=7))
+
+    def test_every_case_has_its_own_code(self):
+        cases = [(n, d) for n in (4000, 5700, 8000, 24000, 32000, 131000, 800000) for d in (0.1, 0.25, 0.5, 0.75, 0.9)]
+        codes = [cc.needle_code(n, d) for n, d in cases]
+        self.assertEqual(len(set(codes)), len(cases))
+        self.assertEqual(codes, [cc.needle_code(n, d) for n, d in cases])
+
+    def test_needle_mode_rejects_the_previous_answer(self):
+        sent, args = [], argparse.Namespace(needle_tokens=[2000, 3000], needle_depths=[0.5], max_tokens=50)
+        def fake(args, model, mode, name, prompt, pattern, max_tokens):
+            sent.append((prompt, pattern))
+        with mock.patch.object(cc, "run_case", fake):
+            cc.mode_needle(args, "m")
+        for prompt, pattern in sent:
+            self.assertEqual(len(re.findall(pattern, prompt)), 1)
+        self.assertIsNone(re.search(sent[1][1], sent[0][0]))
 
     def test_needle_pattern_matches_reply(self):
         self.assertTrue(cc.check_answer(f"The code is {cc.NEEDLE_CODE}.", re.escape(cc.NEEDLE_CODE)))

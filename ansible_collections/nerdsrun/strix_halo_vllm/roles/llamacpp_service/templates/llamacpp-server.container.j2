@@ -81,10 +81,10 @@ Exec=llama-server \
 {% if llamacpp_active.parallel_slots is defined %}
   -np {{ llamacpp_active.parallel_slots }} \
 {% endif -%}
-{% if not llamacpp_thinking_enabled %}
-  --chat-template-kwargs '{"enable_thinking":false}' \
-{% elif llamacpp_active.chat_template_kwargs is defined %}
-  --chat-template-kwargs '{{ llamacpp_active.chat_template_kwargs | to_json }}' \
+{% set _kwargs = llamacpp_active.chat_template_kwargs | default({})
+   | combine({} if llamacpp_thinking_enabled | bool else {'enable_thinking': false}) %}
+{% if _kwargs | length > 0 %}
+  --chat-template-kwargs '{{ _kwargs | to_json }}' \
 {% endif -%}
 {% if llamacpp_api_key_enabled %}
   --api-key {{ llamacpp_api_key_value }} \
