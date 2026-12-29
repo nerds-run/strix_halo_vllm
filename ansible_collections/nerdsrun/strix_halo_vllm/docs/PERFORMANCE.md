@@ -87,12 +87,11 @@ strix_halo_kernel_reboot_allowed: true
 This adds to the kernel command line:
 
 ```
-iommu=pt amdgpu.gttsize=126976 ttm.pages_limit=32505856
+amdgpu.gttsize=126976 ttm.pages_limit=32505856
 ```
 
 | Parameter | Effect |
 |---|---|
-| `iommu=pt` | IOMMU passthrough -- reduces DMA overhead |
 | `amdgpu.gttsize=126976` | ~124 GB GTT (GPU-accessible system RAM) |
 | `ttm.pages_limit=32505856` | Raises the TTM page limit to match |
 
@@ -265,7 +264,7 @@ The failure mode is not gradual — the pool grows as snapshots accumulate, so a
 The `gpu_tuning` role writes two things to persist across reboots:
 
 - **`power_dpm_force_performance_level=high`** — pins the iGPU at max clocks so Vulkan compute load doesn't hunt DVFS states. Measured **+~7% decode** and a 5-10× reduction in tok/s variance on MoE workloads.
-- **`amd_iommu=off` kernel arg** (via `kernel_tuning` role) — disables AMD IOMMU. Measured **+~6% memory bandwidth** on gfx1151 per strix-halo-guide. Trade-off: loses DMA isolation (fine on single-user inference hosts). Override with `strix_halo_kernel_args_remove: []` to keep `iommu=pt` if your deployment needs DMA protection.
+- **The IOMMU stays on.** `amd_iommu=off` was the default until 2026-12-29 for a reported ~6% more memory bandwidth, but the NPU driver refuses to start without the IOMMU. Turning it back on, kernel 7.3.11, same prompts at temperature 0: NemoChonk 68.8 / 64.9 / 73.3 → 68.3 / 64.6 / 72.8 tok/s for one chat (-1%), 49.2 / 45.0 → 48.8 / 44.1 for two, identical text. One run each; the other models were not compared.
 
 ### Hybrid Mamba-Transformer Models (Nemotron-3)
 

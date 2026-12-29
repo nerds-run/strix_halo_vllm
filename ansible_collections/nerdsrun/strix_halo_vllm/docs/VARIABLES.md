@@ -20,8 +20,8 @@
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `strix_halo_kernel_args_enabled` | bool | `false` | Enable kernel parameter tuning |
-| `strix_halo_kernel_args` | string | `"amd_iommu=off amdgpu.gttsize=126976 ttm.pages_limit=32505856"` | Kernel args to add (`amd_iommu=off` measured +6% memory bandwidth on gfx1151) |
-| `strix_halo_kernel_args_remove` | list | `["iommu=pt"]` | Kernel args to remove via `grubby --remove-args` (needed when swapping superseded values like `iommu=pt` → `amd_iommu=off`) |
+| `strix_halo_kernel_args` | string | `"amdgpu.gttsize=126976 ttm.pages_limit=32505856"` | Kernel args to add. `amd_iommu=off` was here until 2026-12-29; the NPU needs the IOMMU, and it cost only 1% |
+| `strix_halo_kernel_args_remove` | list | `["iommu=pt", "amd_iommu=off"]` | Kernel args to remove via `grubby --remove-args` (needed when swapping superseded values like `iommu=pt` → `amd_iommu=off`) |
 | `strix_halo_kernel_reboot_allowed` | bool | `false` | Allow automatic reboot after kernel arg changes |
 
 ## GPU Tuning Variables

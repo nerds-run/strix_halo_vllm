@@ -274,7 +274,7 @@ vllm serve <model> --enforce-eager --api-key local-dev-key
 3. **Verify kernel parameters** are applied:
 ```bash
 cat /proc/cmdline | tr ' ' '\n' | grep -E 'iommu|gttsize|pages_limit'
-# Should show: iommu=pt, amdgpu.gttsize=126976, ttm.pages_limit=32505856
+# Should show: amdgpu.gttsize=126976, ttm.pages_limit=32505856, and no iommu setting
 ```
 
 4. **Use --enforce-eager** to disable HIP graph capture overhead
