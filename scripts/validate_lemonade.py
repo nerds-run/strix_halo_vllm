@@ -82,8 +82,20 @@ def ask(prompt, max_tokens=48):
 
 print("="*66)
 print("1. CONFIGURATION")
-h=json.loads(urllib.request.urlopen(f"http://{H}:{P}/api/v1/health",timeout=60).read())
-m=h["all_models_loaded"][0]; argv=" ".join(m["launch_command"])
+def health():
+    return json.loads(urllib.request.urlopen(f"http://{H}:{P}/api/v1/health",timeout=60).read())
+h=health()
+if not any(x.get("model_name")==M for x in h.get("all_models_loaded",[])):
+    # Nothing resident (fresh boot or service restart): Lemonade loads on first
+    # use, so a 1-token request is the load. Allow for a cold ~17 GB read.
+    print(f"   {M} not loaded — warming it with a 1-token request ...")
+    _req=urllib.request.Request(f"http://{H}:{P}/api/v1/chat/completions",
+        data=json.dumps({"model":M,"messages":[{"role":"user","content":"hi"}],
+                         "max_tokens":1}).encode(),
+        headers={"Content-Type":"application/json"})
+    urllib.request.urlopen(_req,timeout=900).read()
+    h=health()
+m=next(x for x in h["all_models_loaded"] if x.get("model_name")==M); argv=" ".join(m["launch_command"])
 import re
 got={k:(re.search(rf"--{k} (\S+)",argv).group(1) if re.search(rf"--{k} (\S+)",argv) else None)
      for k in ("parallel","ctx-size","cache-ram","ctx-checkpoints")}
@@ -100,10 +112,10 @@ print("\n2. MEMORY")
 gtt=int(ssh("cat /sys/class/drm/card*/device/mem_info_gtt_used|head -1"))//1024//1024
 free=ssh("free -m | awk '/Mem:/{print $3, $4, $6}'").split()
 gtt_ok = gtt < 45000; results.append(gtt_ok)
-print(f"   GTT used         {gtt:>8} MiB  (expect <45000, docs say ~36722)  {ok(gtt_ok)}")
+print(f"   GTT used         {gtt:>8} MiB  (expect <45000, docs: 36415 at v2026.50.10)  {ok(gtt_ok)}")
 print(f"   used {free[0]} MB | free {free[1]} MB | buff/cache {free[2]} MB")
 
-print("\n3. CACHE — the 11.7x claim")
+print("\n3. CACHE — an identical prompt repeated")
 mark="".join(random.choices(string.ascii_lowercase,k=12))
 p=f"Validate {mark}. "+F*((9500*4)//len(F))+"\n\nQ: Summarise in five words."
 c_ttft,c_n,c_fin,_=ask(p)
@@ -112,7 +124,7 @@ speed=c_ttft/w_ttft
 print(f"   cold TTFT        {c_ttft:>8.2f}s  ({c_n} tokens, finish={c_fin})")
 print(f"   warm TTFT        {w_ttft:>8.2f}s  ({w_n} tokens, finish={w_fin})")
 sp_ok = speed >= 5; results.append(sp_ok)
-print(f"   speedup          {speed:>8.1f}x  (docs claim ~11.7x)  {ok(sp_ok)}")
+print(f"   speedup          {speed:>8.1f}x  (expect >=5; docs: 142.2x at v2026.50.10)  {ok(sp_ok)}")
 
 print("\n4. PREFIX BEHAVIOUR — append keeps it, prepend busts it")
 a_ttft,_,_,_=ask(p+" Also mention the memory size.")
@@ -122,7 +134,7 @@ results += [app_ok, pre_ok]
 print(f"   appended         {a_ttft:>8.2f}s  (expect fast, cache retained)  {ok(app_ok)}")
 print(f"   prepended        {b_ttft:>8.2f}s  (expect slow, cache busted)    {ok(pre_ok)}")
 
-print("\n5. DECODE — the 21.9 tok/s claim")
+print("\n5. DECODE — server eval, about ±30% run to run")
 rates=[]
 for i in range(3):
     mk="".join(random.choices(string.ascii_lowercase,k=12))

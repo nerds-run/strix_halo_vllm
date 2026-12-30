@@ -1,0 +1,30 @@
+---
+# Stop every GPU-owning user unit before host maintenance, remembering which
+# ones were running so host_postcheck.yml can bring exactly those back.
+#
+# These are generated Quadlet units: `systemctl disable` is a silent no-op on
+# them, so the only durable state worth recording is "was it active".
+
+- name: Record which GPU units are active  # noqa: command-instead-of-module — the module cannot report state without changing it
+  ansible.builtin.command:
+    cmd: "systemctl --user is-active {{ item }}"
+  loop: "{{ host_gpu_units }}"
+  register: host_gpu_units_state
+  changed_when: false
+  failed_when: false
+  become: false
+
+- name: Remember the active GPU units
+  ansible.builtin.set_fact:
+    host_gpu_units_were_active: >-
+      {{ host_gpu_units_state.results
+         | selectattr('stdout', 'equalto', 'active')
+         | map(attribute='item') | list }}
+
+- name: Stop GPU units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    scope: user
+  loop: "{{ host_gpu_units_were_active }}"
+  become: false

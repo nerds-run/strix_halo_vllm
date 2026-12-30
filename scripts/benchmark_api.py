@@ -505,7 +505,10 @@ async def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     async with aiohttp.ClientSession(timeout=timeout) as session:
         # Detect model
         print("==> Detecting model...")
-        model = await detect_model(session, args.base_url, args.api_key)
+        # On a router (Lemonade) /models lists every downloaded model, and
+        # models[0] may be one that is not loaded — benchmarking it would
+        # evict the resident model and load ~100 GB. Name it explicitly there.
+        model = args.model or await detect_model(session, args.base_url, args.api_key)
         print(f"    Model: {model}")
 
         # Warmup
@@ -742,6 +745,12 @@ def parse_args() -> argparse.Namespace:
         "--api-key",
         default="local-dev-key",
         help="API key (default: local-dev-key)",
+    )
+    parser.add_argument(
+        "--model",
+        default="",
+        help="Model id to benchmark (default: first entry of GET /models). "
+        "Set it on Lemonade, where the first entry may not be the loaded model.",
     )
     parser.add_argument(
         "--max-tokens",

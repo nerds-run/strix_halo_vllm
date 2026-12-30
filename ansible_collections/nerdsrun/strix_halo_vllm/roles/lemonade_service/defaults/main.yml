@@ -13,17 +13,24 @@ lemonade_container_name: lemonade-server
 
 # Pinned by digest, same discipline as llamacpp_image. The `latest` and
 # `vX.Y.Z` tags both move; a silent image move already cost this fleet 33% of
-# a profile's decode once. This digest is the linux/amd64 manifest of v11.9.0.
+# a profile's decode once. This digest is the linux/amd64 manifest of
+# v2026.50.10 (the tag's multi-arch index is sha256:6a959323...). Lemonade
+# moved to calendar versions after 11.9.0; v2026.50.10 bundles llama.cpp
+# b12973 and the TheRock ROCm 10.2.0 gfx1151 runtime.
 #
-# 11.9.0 brings three things that matter here: a llama.cpp bump — the release
-# notes say b10723, but the build this digest actually ships and that every
-# measurement here was taken on is b10707, so do not expect anything the notes
-# attribute to b10723 without checking. (Neither adds Qwen3-Next
-# support for THIS model: `qwen35` and `qwen3next` are separate architectures in
-# the binary, so that headline does not apply to these weights at all.) The
-# fixed 120s prefill timeout becoming a 600s configurable `global_timeout`
-# (26K-token prompts already take ~86s before any slot contention), and the
-# `llamacpp-hrx` backend.
+# Upgrading from 11.9.0, two behaviour changes matter to this role:
+#   - Since 2026.49.0, changing `llamacpp_args` / `merge_args` through
+#     /api/v1/models/{id}/options needs ADMIN authorization — but only when
+#     LEMONADE_ADMIN_API_KEY is set. Measured on this digest: with no keys, or
+#     with lemonade_api_key alone, step 8b's POST returns 200; once an admin key
+#     exists the same POST with the API bearer returns 403 `admin_required`.
+#     This role sets no admin key. If you add one, step 8b must send it.
+#   - The catalog's Qwen3.8-27B-GGUF entry now carries its own defaults
+#     (`--spec-type draft-mtp --parallel 1`); the role's merge_args POST still
+#     layers the slot/cache args on top.
+#
+# Rollback: the previous pin, 11.9.0 (b10707, ROCm 7.14), is tagged on the box
+# as localhost/pin/lemonade:11.9.0 (sha256:7c780707...).
 #
 # HRX is NOT enabled here. It is AMD's HRX runtime in early access, Linux and
 # gfx1100/gfx1151 only — which is exactly this hardware — claiming 30-50%
@@ -31,9 +38,9 @@ lemonade_container_name: lemonade-server
 # weights, so it is a benchmark hypothesis rather than a default. Switch with
 # `llamacpp.backend: hrx` and measure it as its own variable; do not combine it
 # with a slot change.
-lemonade_version: "11.9.0"
+lemonade_version: "2026.50.10"
 lemonade_image: >-
-  ghcr.io/lemonade-sdk/lemonade-server@sha256:7c780707cd695392a8680f557c7c1d55521383a71b1c4c5a9d9e6a226a1bee91
+  ghcr.io/lemonade-sdk/lemonade-server@sha256:070e51f3e3e91f853146ad72c3ff5ac3e574f36c9a47c0ee393d5539a969d4c8
 
 lemonade_host: "0.0.0.0"
 lemonade_port: 13305
@@ -107,8 +114,8 @@ lemonade_extra_models_mount: "/models"
 
 # Backend binaries are fetched at run time, so the image itself is
 # GPU-agnostic and there is no rocm/vulkan image variant to choose. Installing
-# a backend downloads it plus its runtime: llamacpp:rocm pulls llama.cpp
-# b10470 and the TheRock ROCm 7.14.0 gfx1151 runtime (~1.8 GB).
+# a backend downloads it plus its runtime: on v2026.50.10, llamacpp:rocm pulls
+# llama.cpp b12973 and the TheRock ROCm 10.2.0 gfx1151 runtime (~2.6 GB).
 # ds4 (DwarfStar) is deliberately NOT installed. It is the only engine that
 # reads antirez's asymmetric IQ2XXS quant, but measured head-to-head on this
 # box it loses to llama.cpp/ROCm on every axis: 12.8 tok/s against 17.08, a
@@ -117,8 +124,12 @@ lemonade_extra_models_mount: "/models"
 # broken telemetry (ttft=0, tps=0). See docs/PERFORMANCE.md for the numbers.
 # Re-add 'ds4:rocm' here and the IQ2XXS model below if upstream gates
 # --ssd-streaming on available GTT.
+# llamacpp:vulkan serves the Qwen4 models (lemonade_local_models): it takes the
+# pinned upstream build from llamacpp.vulkan_bin below, uses ~10 GiB less GTT
+# than ROCm at 1M context and decodes slightly faster.
 lemonade_backends:
   - llamacpp:rocm
+  - llamacpp:vulkan
 
 # Applied with `lemonade config set k=v`, then the service is restarted —
 # model filtering is evaluated at startup, so a config change is invisible
@@ -139,6 +150,18 @@ lemonade_backends:
 lemonade_config:
   enable_dgpu_gtt: true
   llamacpp.backend: rocm
+  # One JSON line per request (model, token counts, TTFT, tok/s, client IP) in
+  # <config dir>/usage/ on the lemonade-config volume. Upstream's defaults keep
+  # prompts and replies OUT of it (usage_log.content: none) and cap it at 90
+  # days / 100 MB. Independent of telemetry.enabled, which is the OTLP trace
+  # export and needs a collector. The web Monitor page needs neither.
+  telemetry.usage_log.enabled: true
+  # An upstream ggml-org/llama.cpp release tag. Lemonade's own pin (b12973)
+  # predates the Qwen4 MTP fixes in b13006.
+  llamacpp.vulkan_bin: b13435
+  # Seconds before Lemonade gives up on a backend request. The 600 default
+  # cut off a cold ~700K-token prompt, which needs around 15 minutes.
+  global_timeout: 3600
   extra_models_dir: "{{ lemonade_extra_models_mount if lemonade_extra_models_host_dir | length > 0 else '' }}"
 
 # Models Lemonade downloads itself. Names must match `lemonade list` exactly.
@@ -164,6 +187,100 @@ lemonade_required_models:
 # from the directory and are unusable in a chat UI.
 lemonade_aliases:
   deepseek-v4: Kevletesteur_DeepSeek-V4-Flash-0731-StrixHalo-Verified-GGUF
+
+# Custom user.* models: a Hugging Face checkpoint Lemonade registers into
+# user_models.json (in the lemonade-config volume, so it survives a container
+# recreate) and then downloads. This is how a model outside the catalog keeps
+# what the catalog entry gives: an `mmproj` sidecar for vision and the `mtp`
+# label for speculative decoding. An extra.* entry from ~/models has neither.
+# Sampling defaults are NOT set here: Lemonade applies them per GGUF
+# architecture (architecture_defaults.json, `qwen35` for these).
+#
+#   name          must start with `user.`
+#   checkpoint    `repo:file.gguf`, the main weights
+#   mmproj        a file in the same repo (optional)
+#   labels        `mtp` adds --spec-type draft-mtp; `vision` needs mmproj
+#   alias         a friendly name, bound like lemonade_aliases (optional)
+#   slot_options  true to apply the same slot/cache options as
+#                 lemonade_slot_target_model: only for the same geometry
+#
+# Registered only when absent from `lemonade list --downloaded`. To change an
+# entry's definition, delete the model first (`lemonade delete <name>`).
+#
+# Huihui-Qwen3.8-27B-abliterated: Qwen3.8-27B with the refusal direction
+# ablated (huihui-ai). Same qwen35 geometry as the base (65 blocks, 4 KV
+# heads) and it keeps the MTP (nextn) tensors, so slot options and MTP carry
+# over unchanged. 17.4 GB. Selecting it evicts the resident model.
+lemonade_user_models:
+  - name: user.Qwen3.8-27B-abliterated
+    checkpoint: "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf"
+    mmproj: "mmproj-model-bf16.gguf"
+    labels: [chat, reasoning, vision, tool-calling, mtp]
+    alias: qwen38-abliterated
+    slot_options: true
+
+# Models kept as plain files under lemonade_extra_models_host_dir, one flat
+# directory each. Lemonade finds them through extra_models_dir, names them after
+# the directory, picks up an mmproj file beside the weights (vision) and turns
+# MTP on when the GGUF carries the head.
+#
+#   name          the directory, and the model name in Lemonade
+#   files         dest, url and sha256 of each file. Pin a commit in the url.
+#                 Optional clone: a path under the models directory to copy
+#                 (reflink) when it exists, instead of downloading.
+#   ctx_size, llamacpp_backend, llamacpp_args   saved as recipe options
+#   alias         friendly name (optional)
+#
+# Qwen4-35B-A3B measured in Lemonade at 1M ctx, one slot, 2026-12-22 (decode /
+# prefill at 24K / GTT):
+#   Q4 Vulkan 74.9 / 1122 / 46 GiB    Q4 ROCm 70.8 / 1179 / 56 GiB
+#   Q6 Vulkan 64.8 / 1113 / 51 GiB    Q6 ROCm 62.2 / 1126
+#   Q8 Vulkan 37.5 /  730 / 60 GiB    Q8 ROCm 44.3 / 1098 / 70 GiB
+# Two slots share ctx_size, so each request gets 524288 tokens. Unlike
+# Qwen3.8, this model gains from it: 97-99 tok/s total with two requests in
+# flight against 71-73 at one slot, and a lone request keeps its speed. Four
+# slots add almost nothing. For the full 1M per request, set --parallel 1.
+# --mmproj, --ctx-size and --model are managed by Lemonade and rejected in args.
+lemonade_qwen4_args: >-
+  --spec-type draft-mtp --spec-draft-n-max 2 --parallel 2
+  --load-mode mmap --lazy-mode on -b 4096 -ub 2048 -fa on
+  --cache-type-k q8_0 --cache-type-v q8_0
+  --cache-ram 24576 --ctx-checkpoints 8
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+lemonade_local_models:
+  - name: Qwen4-35B-A3B-UD-Q6_K_XL
+    alias: qwen4
+    ctx_size: 1048576
+    llamacpp_backend: vulkan
+    llamacpp_args: "{{ lemonade_qwen4_args }}"
+    files:
+      - dest: Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
+        sha256: 106ea147064cf7844dd3c078c294542cdf71280bb71cd9fed33a3cfebbf41f33
+      - dest: Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf"
+        sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+      - dest: mmproj-F16.gguf
+        url: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-F16.gguf"
+        sha256: "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+  # Vetted 2026-12-22: tensor layout and chat template identical to unsloth's,
+  # shard 2 byte-identical (hence the clone), hashes pinned to the scanned files.
+  - name: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL
+    alias: qwen4-abliterated
+    ctx_size: 1048576
+    llamacpp_backend: vulkan
+    llamacpp_args: "{{ lemonade_qwen4_args }}"
+    files:
+      - dest: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL-00001-of-00002.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
+        sha256: 4b6db01c89718638e0f15c9d29041f61df25b072405acd23d560cd092f6b2eef
+      - dest: Huihui-Qwen4-35B-A3B-abliterated-UD-Q6_K_XL-00002-of-00002.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf"
+        sha256: 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+        clone: Qwen4-35B-A3B-UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      - dest: mmproj-BF16.gguf
+        url: "https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/mmproj-BF16.gguf"
+        sha256: db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e
 
 # Every other GPU consumer in this collection. All are user-scoped Quadlet
 # units with no Conflicts= between them, so nothing stops two from claiming

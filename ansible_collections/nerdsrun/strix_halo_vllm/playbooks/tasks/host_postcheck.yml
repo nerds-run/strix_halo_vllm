@@ -1,0 +1,121 @@
+---
+# Re-converge and verify the GPU stack after a reboot into a new kernel,
+# firmware or Fedora release. Shared by host_update.yml and
+# host_release_upgrade.yml. Restarts host_gpu_units_were_active from
+# host_stop_gpu_units.yml (empty, so nothing restarted, when that was skipped).
+
+- name: Re-run the hardware prerequisite checks (gfx1151 / KFD 110501, devices, Fedora)
+  ansible.builtin.include_role:
+    name: nerdsrun.strix_halo_vllm.host_prereqs
+  vars:
+    strix_halo_pull_image: false
+
+# grubby --update-kernel=ALL only edits BLS entries that already exist. A new
+# kernel's entry normally inherits the args, but a release upgrade is exactly
+# where that has been known to slip — so re-run the role rather than assume.
+# It reboots through its own handler if anything was missing.
+- name: Re-apply kernel boot parameters
+  ansible.builtin.include_role:
+    name: nerdsrun.strix_halo_vllm.kernel_tuning
+    public: true  # the assert below reads this role's defaults
+
+- name: Flush a kernel-args reboot before checking /proc/cmdline
+  ansible.builtin.meta: flush_handlers
+
+- name: Re-apply the GPU performance level
+  ansible.builtin.include_role:
+    name: nerdsrun.strix_halo_vllm.gpu_tuning
+    public: true  # the assert below reads this role's defaults
+
+# A Python minor-version change (every Fedora release bump) strands --user
+# packages in the old site-packages dir, and ~/.local/bin/hf then fails to
+# import. Reinstalling is a no-op when nothing changed.
+- name: Ensure huggingface-hub is importable by the current Python
+  ansible.builtin.pip:
+    name: "huggingface-hub"
+    state: present
+    extra_args: "--user"
+  become: false
+
+- name: Read the running kernel command line
+  ansible.builtin.slurp:
+    src: /proc/cmdline
+  register: host_postcheck_cmdline
+
+- name: Read GTT size, GPU perf level and versions
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      echo "gtt_total=$(cat /sys/class/drm/card*/device/mem_info_gtt_total 2>/dev/null | head -1)"
+      echo "perf_level=$(cat /sys/class/drm/card*/device/power_dpm_force_performance_level 2>/dev/null | head -1)"
+      echo "kernel=$(uname -r)"
+      echo "firmware=$(rpm -q linux-firmware --qf '%{VERSION}')"
+      echo "podman=$(podman --version | awk '{print $3}')"
+    executable: /bin/bash
+  register: host_postcheck_facts
+  changed_when: false
+  become: false
+
+- name: Parse post-check facts
+  ansible.builtin.set_fact:
+    host_postcheck: "{{ dict(host_postcheck_facts.stdout_lines | map('split', '=', 1)) }}"
+
+- name: Assert the box came back the way inference needs it
+  ansible.builtin.assert:
+    that:
+      - (host_postcheck_cmdline.content | b64decode).split() is superset(strix_halo_kernel_args.split())
+      - (host_postcheck.gtt_total | default('0') | int) >= (host_min_gtt_gib | int) * 1073741824
+      - host_postcheck.perf_level == gpu_tuning_perf_level
+    fail_msg: >-
+      Post-upgrade check failed.
+      cmdline={{ host_postcheck_cmdline.content | b64decode | trim }}
+      wanted args={{ strix_halo_kernel_args }}
+      gtt_total={{ host_postcheck.gtt_total | default('?') }} (want >= {{ host_min_gtt_gib }} GiB)
+      perf_level={{ host_postcheck.perf_level | default('?') }} (want {{ gpu_tuning_perf_level }})
+    success_msg: >-
+      kernel {{ host_postcheck.kernel }}, linux-firmware {{ host_postcheck.firmware }},
+      podman {{ host_postcheck.podman }}, GTT {{ (host_postcheck.gtt_total | int / 1073741824) | round(1) }} GiB,
+      perf level {{ host_postcheck.perf_level }}
+
+# A podman major-version bump can change what Quadlet accepts. A unit that no
+# longer generates is silently absent rather than failed, so check the
+# generator itself — for EVERY installed .container file, not only the units
+# that were running: a stopped profile still has to start next time, and a
+# resumed release upgrade stopped nothing, so "was active" would be empty.
+- name: Find the installed Quadlet container files
+  ansible.builtin.find:
+    paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+    patterns: "*.container"
+  register: host_postcheck_quadlet_files
+  become: false
+
+- name: Dry-run the Quadlet generator for the user units
+  ansible.builtin.command:
+    cmd: /usr/libexec/podman/quadlet -dryrun -user
+  register: host_postcheck_quadlet
+  changed_when: false
+  become: false
+
+- name: Assert every installed Quadlet unit still generates
+  ansible.builtin.assert:
+    that:
+      - ("---" ~ item ~ ".service---") in host_postcheck_quadlet.stdout
+    fail_msg: "Quadlet no longer generates {{ item }}.service — check `quadlet -dryrun -user` output."
+    quiet: true
+  loop: >-
+    {{ host_postcheck_quadlet_files.files | map(attribute='path') | map('basename')
+       | map('regex_replace', '\.container$', '') | list }}
+
+- name: Reload user units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    scope: user
+  become: false
+
+- name: Restart the GPU units that were running before maintenance
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    scope: user
+  loop: "{{ host_gpu_units_were_active | default([]) }}"
+  become: false

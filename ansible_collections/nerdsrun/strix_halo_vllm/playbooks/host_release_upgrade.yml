@@ -1,0 +1,154 @@
+---
+# host_release_upgrade.yml — move the box to a new Fedora release with
+# `dnf system-upgrade`, then re-converge and verify the GPU stack.
+#
+#   mise run host:release-upgrade            # defaults to target_release=45;
+#                                            # re-run it after a failure past the reboot
+#   mise run host:release-upgrade -- -e target_release=46
+#
+# Run host_update.yml first and validate on the final packages of the current
+# release: then a regression after this playbook belongs to the release jump
+# alone, not to a kernel/firmware bump that happened at the same time.
+#
+# Rollback: a read-only snapshot of the root subvolume is taken first (below).
+# To go back, boot a rescue shell, mount the btrfs top level and swap `root`
+# for a writable copy of the snapshot. The snapshot lives INSIDE `root`, so
+# after the rename it is under root.broken (`mv root root.broken && btrfs
+# subvolume snapshot root.broken/.snapshots/<name> root`). Not exercised: the
+# F45 upgrade validated. Delete the snapshot once the new release has
+# validated — it pins every old package on disk.
+- name: "Strix Halo - Fedora release upgrade"
+  hosts: all
+  gather_facts: true
+  vars:
+    target_release: 45
+    host_gpu_units:
+      - lemonade-server
+      - llamacpp-server
+      - vllm-server
+    host_min_gtt_gib: 120
+    host_release_upgrade_min_free_gib: 20
+    host_release_upgrade_snapshot: true
+    host_release_upgrade_snapshot_dir: /.snapshots
+    # The offline upgrade runs with no sshd, then reboots a second time;
+    # F43 -> F45 (2,009 packages) took ~22 min here, but a slow mirror does not.
+    host_release_upgrade_reboot_timeout: 3600
+    # dnf refuses the transaction when an installed package has no successor
+    # in the new release (F43 -> F45: gpgme2pp, low-memory-monitor). Set this
+    # after reading `dnf system-upgrade download --releasever=N --allowerasing
+    # --assumeno` on the box, so you know what it removes.
+    host_release_upgrade_allowerasing: false
+  tasks:
+    - name: Refuse a downgrade
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Fedora'
+          - (target_release | int) >= (ansible_facts['distribution_major_version'] | int)
+        fail_msg: >-
+          Running Fedora {{ ansible_facts['distribution_major_version'] }}; target_release={{ target_release }}.
+
+    # Already on the target (a re-run after the upgrade, or after a failure
+    # past the reboot): skip straight to the re-converge and post-checks.
+    - name: Decide whether the release still has to change
+      ansible.builtin.set_fact:
+        host_release_upgrade_needed: "{{ (target_release | int) > (ansible_facts['distribution_major_version'] | int) }}"
+
+    - name: Upgrade the release
+      when: host_release_upgrade_needed | bool
+      block:
+        # dnf check-upgrade exits 100 when updates are pending.
+        - name: Check that the current release is fully updated
+          ansible.builtin.command:
+            cmd: dnf check-upgrade -q
+          register: host_release_upgrade_pending
+          changed_when: false
+          failed_when: host_release_upgrade_pending.rc not in [0, 100]
+          become: true
+
+        - name: Require host_update.yml to have run first
+          ansible.builtin.assert:
+            that:
+              - host_release_upgrade_pending.rc == 0
+            fail_msg: >-
+              Fedora {{ ansible_facts['distribution_major_version'] }} still has pending updates.
+              Run `mise run host:update` and validate first, so the release jump is its own change.
+
+        # `df` under-reports on this btrfs pool; the estimate's `min` is the safe number.
+        - name: Read btrfs free space (min estimate)
+          ansible.builtin.shell:
+            cmd: |
+              set -o pipefail
+              btrfs filesystem usage -b / | sed -n 's/.*Free (estimated):.*(min: \([0-9]*\)).*/\1/p'
+            executable: /bin/bash
+          register: host_release_upgrade_free
+          changed_when: false
+          become: true
+
+        - name: Require enough free space for the package download
+          ansible.builtin.assert:
+            that:
+              - (host_release_upgrade_free.stdout | int) >= (host_release_upgrade_min_free_gib | int) * 1073741824
+            fail_msg: >-
+              Only {{ (host_release_upgrade_free.stdout | int / 1073741824) | round(1) }} GiB free (min estimate);
+              need {{ host_release_upgrade_min_free_gib }} GiB.
+
+        - name: Stop GPU units
+          ansible.builtin.include_tasks: tasks/host_stop_gpu_units.yml
+
+        - name: Ensure the snapshot directory exists
+          ansible.builtin.file:
+            path: "{{ host_release_upgrade_snapshot_dir }}"
+            state: directory
+            mode: "0700"
+          become: true
+          when: host_release_upgrade_snapshot | bool
+
+        - name: Snapshot the root subvolume (read-only) as the rollback point
+          ansible.builtin.command:
+            cmd: >-
+              btrfs subvolume snapshot -r /
+              {{ host_release_upgrade_snapshot_dir }}/pre-f{{ target_release }}-{{ ansible_facts['date_time']['date'] }}
+            creates: "{{ host_release_upgrade_snapshot_dir }}/pre-f{{ target_release }}-{{ ansible_facts['date_time']['date'] }}"
+          become: true
+          when: host_release_upgrade_snapshot | bool
+
+        - name: Download the upgrade transaction to Fedora {{ target_release }}
+          ansible.builtin.command:
+            cmd: >-
+              dnf system-upgrade download -y --releasever={{ target_release }}
+              {{ '--allowerasing' if host_release_upgrade_allowerasing | bool else '' }}
+          become: true
+          async: 7200
+          poll: 30
+          changed_when: true
+
+        # dnf5 syntax: `dnf offline reboot` starts the offline transaction. The
+        # reboot module waits for a NEW boot id with sshd up, which only happens
+        # after the upgrade has finished and the box has rebooted a second time.
+        - name: Reboot into the offline upgrade
+          ansible.builtin.reboot:
+            reboot_command: dnf offline reboot -y
+            reboot_timeout: "{{ host_release_upgrade_reboot_timeout }}"
+            post_reboot_delay: 60
+          become: true
+
+        # The new release ships a different Python minor (F45: 3.15). Ansible
+        # cached the interpreter it discovered before the reboot
+        # (/usr/bin/python3.14), so every module after this would fail with
+        # "interpreter not found". Clearing facts forces a fresh discovery.
+        - name: Forget the interpreter discovered on the old release
+          ansible.builtin.meta: clear_facts
+
+    - name: Re-gather facts on the new release
+      ansible.builtin.setup:
+
+    - name: Assert the release actually changed
+      ansible.builtin.assert:
+        that:
+          - (ansible_facts['distribution_major_version'] | int) == (target_release | int)
+        fail_msg: >-
+          Still on Fedora {{ ansible_facts['distribution_major_version'] }} after the offline upgrade.
+          Check `journalctl -b -1 -u dnf5-offline-transaction` for the transaction log.
+
+    - name: Re-converge and verify the GPU stack
+      ansible.builtin.include_tasks: tasks/host_postcheck.yml

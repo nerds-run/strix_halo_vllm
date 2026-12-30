@@ -210,6 +210,31 @@ podman exec open-webui curl -s http://host.containers.internal:8080/v1/models
 podman restart open-webui
 ```
 
+**The saved connection beats the environment variable.** Open WebUI copies `OPENAI_API_BASE_URL` into its database on first start and reads the database from then on. Reusing the data volume after a backend switch leaves the old URL in effect, even in a new container whose environment is right. The role checks only the environment, so it reports success. On one host the environment said 13305 (Lemonade) while the database still said 8080 (llama.cpp). Check and fix it under **Admin Settings > Connections**, or read it directly:
+
+```bash
+podman exec -i open-webui python - <<'EOF'
+import sqlite3
+c = sqlite3.connect("file:/app/backend/data/webui.db?mode=ro", uri=True)
+print(c.execute("select value from config where key='openai.api_base_urls'").fetchone())
+EOF
+```
+
+## Letting a Model Read Web Pages
+
+Lemonade's built-in search returns snippets only. Open WebUI can also load the full page. Under **Admin Settings > Web Search**, turn web search on and choose `duckduckgo`, which needs no key. A model using native function calling then gets the `search_web` and `fetch_url` tools whenever web search is switched on in the chat. Set a fetch length limit (50,000 characters works well) so one page cannot fill the context.
+
+Measured on Open WebUI 0.14.3 with `qwen4` through Lemonade: search, a full page load and a tool-call round trip all work. Private and loopback addresses are refused by default. Leave `ENABLE_RAG_LOCAL_WEB_FETCH` off, or a web page could steer the model into reading services on the LAN.
+
+## `toolbox` Stops Every Running Container
+
+The first `toolbox` command after a podman upgrade, even `toolbox list`, runs `podman system migrate`, which stops all of the user's containers. Lemonade exits cleanly, so systemd does not restart it. Use `podman ps -a` to look around, and recover with:
+
+```bash
+systemctl --user start lemonade-server
+podman start open-webui
+```
+
 ## Open WebUI Health Check Fails (IPv6)
 
 **Symptoms:** Ansible health check times out even though the container is running. Curl to `localhost` gives "Connection reset by peer".
@@ -395,15 +420,16 @@ ansible -i inventory all -m shell -a 'free -h | head -2'
 | `--max-model-len N` | `--ctx-size N` |
 | `--gpu-memory-utilization` | (vLLM-only) |
 
-**Flags also differ between BUILDS, not just between engines.** This collection now pins three different images, and their CLI surfaces are not the same:
+**Flags also differ between BUILDS, not just between engines.** This collection pins several images, and their CLI surfaces are not the same:
 
 | Image | Build | Note |
 |---|---|---|
-| `vulkan-radv` (default) | 10400 | has `--reasoning-preserve` |
-| `rocm-7.2.4-rocmfpx` (`qwen38-fp4`) | 211 | **rejects `--reasoning-preserve`** — cut from a much older base |
-| `rocm-7.2.4` (`deepseek-v4`) | 10217 | mainline; older than the Vulkan image |
+| `vulkan-radv` (default) | 13441 | has `--reasoning-preserve`, `--load-mode`, `--lazy-mode`; **rejects `--no-mmap` and `-dio`** |
+| `rocm-7.2.4-rocmfpx` (`qwen38-fp4`) | 211 | **rejects `--reasoning-preserve` and `--load-mode`** — cut from a much older base |
 
-A flag that works on one profile can hard-fail another into a systemd restart loop. Note also that build numbers do **not** order across images — 10217 is mainline and 211 is a fork, so neither is "newer".
+A flag that works on one profile can hard-fail another into a systemd restart loop. Note also that build numbers do **not** order across images — 211 is a fork, so it is not "older" than a mainline number.
+
+**`--no-mmap` / `-dio` vs `--load-mode`.** Upstream b10875 (ggml-org/llama.cpp#28334) removed `--no-mmap` and `-dio` outright and replaced them with `-lm/--load-mode none|mmap|mlock|dio|auto`. A build past it exits `invalid argument: --no-mmap`; a build before it exits `invalid argument: --load-mode`. The template therefore renders whichever one the profile's image takes: `legacy_mmap_flags: true` on a profile (or `llamacpp_legacy_mmap_flags` globally) means "this image predates b10875". If you repoint a profile at a different image, set or clear that key with it, and move any `-dio` in its `extra_args` to `load_mode: dio`.
 
 When in doubt, verify against the image you are actually deploying:
 
@@ -435,7 +461,7 @@ Re-run `mise run deploy:llamacpp` to reinstall/re-enable the unit idempotently.
 
 ## ROCm profile dies at load: "Memory critical error ... Reason: Memory in use"
 
-Applies to the ROCm/HIP profiles (`qwen38-fp4`, `deepseek-v4`). Symptom:
+Applies to the ROCm/HIP profile (`qwen38-fp4`; `deepseek-v4` too, before it moved to Vulkan). Symptom:
 
 ```
 Memory critical error by agent node-0 (Agent handle: 0x...) on address 0x... Reason: Memory in use.
@@ -470,8 +496,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total
 
 If `used` is near zero while a multi-GB model is loaded, the weights are not on the GPU. Three known causes:
 
-1. **`GGML_HIP_ENABLE_UNIFIED_MEMORY=1` on a large model.** Managed allocations never enter GTT and migrate on demand. Correct for `qwen38-fp4` (~14 GB); measured catastrophic for `deepseek-v4` (~97 GB) — GTT sat at **0 of 124 GiB** and decode fell to ~3.4 tok/s. It is a per-profile setting; do not promote it to a global.
-2. **llama.cpp autofit.** `-fit` reads `MemAvailable`, which is at its lowest immediately after unloading the previous model — i.e. exactly during a profile switch. It then silently places tensors on CPU. Pass `-fit off` on the large ROCm profiles.
+1. **`GGML_HIP_ENABLE_UNIFIED_MEMORY=1` on a large model.** Managed allocations never enter GTT and migrate on demand. Correct for `qwen38-fp4` (~14 GB); measured catastrophic for `deepseek-v4` (~97 GB) when it ran on ROCm — GTT sat at **0 of 124 GiB** and decode fell to ~3.4 tok/s. It is a per-profile setting; do not promote it to a global.
+2. **llama.cpp autofit.** `-fit` reads `MemAvailable`, which is at its lowest immediately after unloading the previous model — i.e. exactly during a profile switch. It then silently places tensors on CPU. Pass `-fit off` on the large profiles.
 3. **`n_parallel` left on auto.** It picked 4 slots on a 128 GB box, reserving KV for four full-context slots, pinning 120 of 125 GB and collapsing `buff/cache` to ~1 GB. Pin `parallel_slots: 1` for anything large.
 
 **Always wait for GTT release between profile switches.** The driver frees buffers *after* the process exits, so poll rather than sleep:
@@ -538,6 +564,29 @@ Draft acceptance is not the tell — DeepSeek's was healthy at 0.82-0.84. The dr
 Also: **never pair `draft-dspark` with `ngram-*` spec types** (destroys DSpark), and **never use a 2-bit drafter** (acceptance collapses and speculation loses ~40% against no drafter at all).
 
 ---
+
+## Host OS Updates (`host:update`, `host:release-upgrade`)
+
+Every reboot of this box stops at the LUKS passphrase prompt, so run either playbook when someone can reach the console.
+
+### The host stops answering partway through `host:update`
+
+Seen once, 2026-12-17, on the final F43 update: the play went UNREACHABLE during its post-checks. The journal showed systemd-logind failing with `Resource deadlock avoided`, then a forced reboot (`Ctrl-Alt-Del was pressed more than 7 times`), and the box then waited at the LUKS prompt. The GPU stack was not involved. Unlock it at the console and re-run `mise run host:update`: it finds nothing left to install and re-runs the post-checks.
+
+### Ansible fails on its first task after a release upgrade
+
+Two different errors, both caused by the new release's Python:
+
+- **`interpreter /usr/bin/python3.14 not found`**: facts gathered before the reboot still name the old release's interpreter. The playbook clears facts after the reboot. If a run failed here anyway, re-run it: once the host is on the target release it skips the download and reboot and goes straight to the re-converge.
+- **`module 'dataclasses' has no attribute '_is_type'`**: an ansible-core older than 2.22 against a Python 3.15 target (Fedora 45). No 2.21.x release fixes it. `mise run bootstrap` installs `ansible-core>=2.22`.
+
+### `dnf system-upgrade download` fails on a package with no successor
+
+F43 to F45: `gpgme2pp` requires `gpgme2`, which F45 drops. `--allowerasing` resolves it by removing `gpgme2pp`, `low-memory-monitor` and an old kernel, none of which this stack uses. Check what it would remove on your host first, then re-run with `-e host_release_upgrade_allowerasing=true`.
+
+### Rolling back a release upgrade
+
+`host:release-upgrade` takes a read-only snapshot of the root subvolume before it downloads anything (`/.snapshots/pre-f<release>-<date>`). The steps are in the playbook header. They have not been exercised, because the F45 upgrade validated and its snapshot was deleted. Delete the snapshot once the new release validates: it keeps every old package on disk.
 
 ## Complete Reset
 
@@ -692,3 +741,7 @@ On `llamacpp:rocm` both work normally (`ttft=0.32-0.50s` measured). If you see t
 ```bash
 podman exec lemonade-server lemonade backends --all | grep ds4
 ```
+
+### Saving per-model options returns 403 `admin_required`
+
+From 2026.49, `llamacpp_args` and `merge_args` in `POST /api/v1/models/{id}/options` need admin authorization, but only when `LEMONADE_ADMIN_API_KEY` is set. Measured on v2026.50.10: with no key, or with `lemonade_api_key` alone, the POST returns 200. Once an admin key exists, the API-key bearer gets 403 `admin_required` and only the admin bearer works. This role sets no admin key. If you add one, the options POST in the deploy and `lemonade_slots.yml` must send it.

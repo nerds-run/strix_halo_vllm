@@ -75,7 +75,8 @@
 # ------------------------------------------------------------------
 # 4. Provide the container image — pull a published tag, or build one
 #    locally from source when the profile has no prebuilt image
-#    (build_dir set — see the glm5 profile for why that's needed).
+#    (build_dir set: a directory under files/ holding a Containerfile).
+#    No profile uses it today — glm5 did until it reached mainline.
 # ------------------------------------------------------------------
 - name: Expand build directory path
   ansible.builtin.set_fact:
