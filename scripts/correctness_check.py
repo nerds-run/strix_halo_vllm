@@ -177,11 +177,13 @@ CHARS_PER_TOKEN = 5.6
 # ---------------------------------------------------------------------------
 
 def strip_reasoning(text: str) -> str:
-    """Remove inline <think>...</think> blocks, and anything before a dangling
-    </think> (some templates emit only the closing tag)."""
+    """Remove inline <think>...</think> blocks, anything before a dangling
+    </think> (some templates emit only the closing tag), and a block that was
+    cut off before it closed: an answer only thought about is not an answer."""
     text = THINK_RE.sub("", text or "")
     if "</think>" in text.lower():
         text = re.split(r"</think>", text, flags=re.IGNORECASE)[-1]
+    text = re.split(r"<think>", text, flags=re.IGNORECASE)[0]
     return text.strip()
 
 
