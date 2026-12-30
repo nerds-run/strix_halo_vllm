@@ -878,6 +878,34 @@ The same six steps to a Go/Fyne desktop weather app, compile errors fed back eac
 
 NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. Muse Glimmer fixed three bugs in its own app the same way (search box width, favourites lost on restart, a stray character) in 2.5 minutes, ~7,200 tokens and 40 tool calls, with nothing else broken. The bugs were different and smaller, so the times do not compare. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
 
+### Coding with an agent (2026-12-29)
+
+Both models at effort `low` in opencode, on engine v0.38.6, one try per task.
+
+| | Muse Glimmer 1.5 | NemoChonk Nano |
+|---|---|---|
+| Terminal-Bench 2.0 sample, 8 of 10 tasks could start | 6/8 | 8/8 |
+| Five real bugs from a private Go repository, clear tickets | 5/5, 11 min, 12,100 tokens | 5/5, 13 min, 19,400 tokens |
+| Five larger ones, vague tickets | 5/5, 20 min, 28,500 tokens | 5/5, 40 min, 61,800 tokens |
+
+- The repository tasks were graded with the tests of the original fixes, which the models never saw, in a sandbox without network. Times are the sum of all five; two ran at once.
+- Two tasks were regraded for both models after the first grading marked them down for a rule the ticket did not mention, and for discarding a test they had rightly updated.
+- NemoChonk's largest fix also changed code that the hidden tests do not cover, and that part was not checked.
+- Muse is the better default for coding: the same results for half the time and tokens on the larger tasks. NemoChonk reads long prompts almost four times as fast.
+
+### NAPKIN, another engine for this chip (2026-12-29)
+
+[NAPKIN](https://github.com/mavizao/napkin) v2.9.1 uses the GPU and the NPU. Tested in a container without network, `--fast`, thinking off, temperature 0. It is not part of this collection.
+
+| | Writing, one chat | Four chats, total | Reading 24K / 96K tokens |
+|---|---|---|---|
+| Qwen4-35B-A3B | 153-190 tok/s | 292 tok/s | 4,818 / 4,127 tok/s |
+| NemoChonk Nano | 105-134 tok/s | 153 tok/s | 3,386 / 3,024 tok/s |
+
+- **NemoChonk's tool calls break.** NAPKIN writes the call id into the history, which this model's prompt format (Tekken v15) no longer has, and the model starts to copy it. A long tool-calling job failed 6 of 6 times; without the ids it passed 4 of 4. In opencode it still failed once, after 107 calls, so there is a second cause. The same model on libosmos had no failures.
+- Qwen4 passed a shorter tool-calling test 3 of 3 times and scored 5/11 on the hard tests, against 6/11 in Lemonade.
+- It needs the IOMMU, NPU firmware 1.1.2.65 or later and an unlimited `memlock`; Fedora's default is 8 MB.
+
 ### System 1 decision models
 
 128 made-up yes/no, choice and score decisions:
