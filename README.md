@@ -184,15 +184,16 @@ Lemonade's llama.cpp build carries the `deepseek4` arch so the second engine buy
 
 | Profile | Model | Disk | Speed | Hard tests | Switch to it |
 |---|---|---|---|---|---|
-| `nemochonk` (default) | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~65-70 tok/s | 21/22, none wrong | `mise run model:chunk` |
+| `muse` (default) | Muse Glimmer 1.5 30B (Meta) | 18 GB | ~40-48 tok/s | 21/22, none wrong | `mise run model:muse` |
+| `nemochonk` | NemoChonk Nano 95B-A7B (Mistral 5) | 62 GB | ~65-70 tok/s | 21/22, none wrong | `mise run model:chunk` |
 | `deepseek` | DeepSeek V4.1 Flash 768B | 336 GB | ~22-37 tok/s | 21/22, one wrong | `mise run model:deepseek` |
-| `muse` | Muse Glimmer 1.5 30B (Meta) | 18 GB | ~40-48 tok/s | 21/22, none wrong | `mise run model:muse` |
 
 `mise run model:qwen4` gives the GPU back to Lemonade. `mise run model:stats` shows what the model is doing.
 
 - **Context** is 1M tokens per chat for NemoChonk and 1M shared by two chats for DeepSeek. Both answered every question at about 800K tokens. Muse is set to 1M too, tested to 131K.
 - **The API needs a key**, generated on the host in `~/osmos/api.env`. Open WebUI gets it automatically, and shows tokens and speed on every reply.
 - **Images** work with NemoChonk and Muse, not DeepSeek. No model here takes video yet.
+- **Which one:** Muse for coding, NemoChonk for chat and long documents, DeepSeek when both are stuck. Muse and NemoChonk each fixed ten out of ten real bugs, Muse with half the time and tokens on the larger ones ([measurements](ansible_collections/nerdsrun/strix_halo_vllm/docs/PERFORMANCE.md#coding-with-an-agent-2026-12-29)).
 - **For coding, use an agent such as [opencode](#coding-with-opencode)** rather than the chat: it can build, test and fix.
 - **The engine has no network access** beyond its published port.
 - **Saved prompt caches** in `~/osmos/state` make a returning chat start fast. The engine limits them to 16 GB per model and 7 days.

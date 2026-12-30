@@ -6,7 +6,7 @@
   # host_prereqs, a dependency of the role, needs the facts.
   gather_facts: true
   vars:
-    model_target: nemochonk
+    model_target: muse
     strix_halo_pull_image: false
 
   tasks:

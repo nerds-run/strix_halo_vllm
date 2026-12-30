@@ -824,7 +824,7 @@ Eleven tasks with hidden graders: nine programming problems, one tool-use task (
 | `qwen4` (Lemonade), pass 1 | 6/11 | 2 | 3 | 37 min |
 | `qwen4`, 480K-token answers | 2/4, then stopped | 2 | 0 | n/a |
 
-- **NemoChonk is the default.** All three osmos models solved 21 of 22; NemoChonk's and Muse's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to rank them, and tests that all three nearly max out cannot separate them.
+- **Muse is the default** since 2026-12-29, for the agent results below. On these tasks all three osmos models solved 21 of 22; NemoChonk's and Muse's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to rank them, and tests that all three nearly max out cannot separate them.
 - **More room did not fix `qwen4`.** With 480K tokens it finished the regex task it had run out on, using 36,996, and got it wrong. It also failed the cron task it had passed before.
 - All passes except DeepSeek's first ran two tasks at a time.
 

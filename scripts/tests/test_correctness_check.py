@@ -24,6 +24,13 @@ class TestStripReasoning(unittest.TestCase):
     def test_handles_dangling_close_tag(self):
         self.assertEqual(cc.strip_reasoning("let me think... 554?</think>548"), "548")
 
+    def test_unfinished_thinking_is_not_an_answer(self):
+        cut = "<think>137*4... that is 548, let me check"
+        self.assertEqual(cc.strip_reasoning(cut), "")
+        self.assertEqual(cc.strip_reasoning("548 <think>is it"), "548")
+        self.assertFalse(cc.check_answer(cut, r"\b548\b"))
+        self.assertEqual(cc.classify(cut, "", "length", r"\b548\b"), "TRUNCATED")
+
     def test_none_is_empty(self):
         self.assertEqual(cc.strip_reasoning(None), "")
 

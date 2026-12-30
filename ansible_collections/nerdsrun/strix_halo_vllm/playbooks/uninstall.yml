@@ -147,6 +147,15 @@
       become: false
       register: uninstall_osmos_units
 
+    # Found, not listed: osmos_conflicting_services can name any unit.
+    - name: Find the login overrides osmos_service wrote
+      ansible.builtin.find:
+        paths: "{{ ansible_facts['user_dir'] }}/.config/containers/systemd"
+        patterns: "10-osmos-boot.conf"
+        recurse: true
+      become: false
+      register: uninstall_osmos_overrides
+
     - name: Stop the osmos and system1 services
       ansible.builtin.systemd:
         name: "{{ item.path | basename | splitext | first }}"
@@ -162,11 +171,7 @@
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: >-
-        {{ uninstall_osmos_units.files | map(attribute='path') | list
-           + ['lemonade-server', 'llamacpp-server', 'vllm-server']
-           | map('regex_replace', '^(.*)$', ansible_facts['user_dir']
-                 ~ '/.config/containers/systemd/\\1.container.d/10-osmos-boot.conf') | list }}
+      loop: "{{ (uninstall_osmos_units.files + uninstall_osmos_overrides.files) | map(attribute='path') | list }}"
       become: false
 
     - name: Track the osmos and system1 removal

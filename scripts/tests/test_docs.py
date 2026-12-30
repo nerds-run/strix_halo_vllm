@@ -50,6 +50,24 @@ class Docs(unittest.TestCase):
         build = b"".join((role / "files" / name).read_bytes() for name in ("Containerfile", "nap.patch"))
         self.assertEqual((tag, hashlib.sha256(build).hexdigest()), ("r1", "561e0977f1dcecac858578f3f00c7fffecd0140add0df5002eec346183081763"))
 
+    def test_osmos_models_and_default_are_documented(self):
+        """Each model needs its switch task and README rows, and one default is named everywhere."""
+        text = (COLL / "roles/osmos_service/defaults/main.yml").read_text()
+        default = re.search(r"^osmos_profile: (\w+)", text, re.M)[1]
+        body = re.search(r"^osmos_profiles:\n(.*?)^\S", text, re.M | re.S)[1]
+        packs = dict(re.findall(r"^  (\w+):\n    title: .*\n    pack: (\S+)", body, re.M))
+        self.assertEqual(sorted(packs), sorted(re.findall(r"^  (\w+):$", body, re.M)))
+        readme, mise = (ROOT / "README.md").read_text(), (ROOT / "mise.toml").read_text()
+        rows = dict(re.findall(r"^\| `(\w+)`( \(default\))? \|.*`mise run model:\w+` \|$", readme, re.M))
+        self.assertEqual({p: bool(d) for p, d in rows.items()}, {p: p == default for p in packs})
+        for profile, pack in packs.items():
+            self.assertRegex(mise, rf'\[tasks\."model:\w+"\]\n.*\n.* -e model_target={profile}"')
+            self.assertIn(f'"modelID": "osmos-{pack}"', readme)
+        self.assertEqual(ROWS["osmos_profile"], f"`{default}`")
+        self.assertIn(f"model_target: {default}\n", (COLL / "playbooks/model_switch.yml").read_text())
+        title = re.search(rf"^  {default}:\n    title: \"(.*)\"", body, re.M)[1]
+        self.assertIn(f"{title} (default)", re.search(r'tasks."deploy:osmos".*\n(.*)', mise)[1])
+
     def test_playbook_vars_do_not_refer_to_themselves(self):
         """foo: "{{ foo | default(x) }}" is a template loop, fatal at the first use."""
         bad = [f"{f.name}: {m[1]}" for f in COLL.glob("playbooks/**/*.yml")

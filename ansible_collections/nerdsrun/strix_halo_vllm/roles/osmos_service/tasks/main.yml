@@ -217,6 +217,19 @@
         (osmos_service_units.results + osmos_service_configs.results)
         | selectattr('osmos_name', 'eq', osmos_profile) | selectattr('changed') | list | length > 0
 
+    # A key changed by hand reaches Open WebUI below, but a running engine keeps the
+    # one it started with. 401 is the only answer that means so; 000 is not running.
+    - name: Check the running engine takes the current key
+      ansible.builtin.shell:
+        cmd: |
+          . {{ osmos_service_dir }}/api.env
+          curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Authorization: Bearer $OSMOS_API_KEY" http://127.0.0.1:{{ osmos_port }}/v1/models || true
+        executable: /bin/bash
+      register: osmos_service_key_check
+      changed_when: osmos_service_key_check.stdout == '401'
+      notify: Restart the active osmos profile
+      when: osmos_api_key_enabled | bool
+
     - name: Apply the unit changes
       ansible.builtin.meta: flush_handlers
 

@@ -9,7 +9,7 @@
 osmos_enabled: true
 
 # The profile a deploy starts. Switch without a deploy: `mise run model:...`
-osmos_profile: nemochonk
+osmos_profile: muse
 
 # Start osmos_profile at login instead of Lemonade / llama.cpp. All of them
 # are WantedBy=default.target and conflict, so without this it is a race.

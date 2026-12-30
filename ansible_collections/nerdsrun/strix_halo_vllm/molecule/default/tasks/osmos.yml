@@ -106,3 +106,5 @@
       - "'osmos-' in (osmos_uninstall.content | b64decode)"
       - "'system1-server' in (osmos_uninstall.content | b64decode)"
       - "'10-osmos-boot.conf' in (osmos_uninstall.content | b64decode)"
+      # by name: osmos_conflicting_services can hold units this list does not know
+      - (osmos_uninstall.content | b64decode) is search('patterns. "10-osmos-boot.conf"\\s+recurse. true')
