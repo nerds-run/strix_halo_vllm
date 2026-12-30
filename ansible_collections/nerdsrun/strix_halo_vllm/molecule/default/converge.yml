@@ -653,19 +653,15 @@
               --ssd-streaming on available GTT, re-measure before restoring
               it, and update this assertion with the new numbers.
 
-        # Downloading a model that extra_models_dir already exposes wastes
-        # tens of GB. The one deliberate exception is Qwen3.8-27B, whose
-        # catalog entry adds the mmproj sidecar and the mtp label that a bare
-        # auto-discovered GGUF does not carry.
-        - name: "Assert only the catalog-enriched model is downloaded"
+        # Their weights were deleted from the box, so a default here would
+        # download them again on the next deploy.
+        - name: "Assert the retired Qwen3.8 models are not downloaded by default"
           ansible.builtin.assert:
             that:
-              - lemonade_models == ['Qwen3.8-27B-GGUF']
-            fail_msg: >-
-              lemonade_models should hold only models whose catalog entry adds
-              something the raw GGUF lacks (vision projector, mtp label).
-              Anything already under llamacpp_model_dir belongs in
-              lemonade_required_models, which costs no disk.
+              - lemonade_models == []
+              - lemonade_user_models == []
+              - "'qwen38-abliterated' in lemonade_retired_aliases"
+            fail_msg: "Qwen3.8-27B was retired in favour of qwen4; opt in from the inventory instead."
 
         # A user.* entry is the one way to add an off-catalog model WITH its
         # vision projector and MTP. Lemonade rejects a name outside `user.`
@@ -699,28 +695,19 @@
           loop_control:
             label: "{{ item.name }}"
 
-        - name: "Assert the abliterated Qwen3.8 is offered with vision and MTP"
+        - name: "Assert models on disk are mounted, not re-downloaded"
           ansible.builtin.assert:
             that:
-              - abliterated | length == 1
-              - "'mtp' in abliterated[0].labels"
-              - "'vision' in abliterated[0].labels"
-              - abliterated[0].alias == 'qwen38-abliterated'
-              - abliterated[0].slot_options | bool
-          vars:
-            abliterated: "{{ lemonade_user_models | selectattr('name', 'search', 'abliterated') | list }}"
-
-        - name: "Assert DeepSeek is served from disk, not re-downloaded"
-          ansible.builtin.assert:
-            that:
-              - lemonade_required_models | select('search', 'DeepSeek-V4-Flash')
-                | list | length > 0
               - lemonade_extra_models_host_dir | length > 0
               - lemonade_config['extra_models_dir'] | length > 0
             fail_msg: >-
-              DeepSeek-V4-Flash must come from the mounted GGUF tree. Without
-              extra_models_dir the same 97 GB quant would be downloaded a
-              second time into the Podman volume.
+              Without extra_models_dir Lemonade cannot see the mounted GGUF
+              tree and would download its own copy into the Podman volume.
+
+        - name: "Assert no retired alias is still configured"
+          ansible.builtin.assert:
+            that:
+              - lemonade_retired_aliases | intersect(lemonade_aliases.keys() | list) | length == 0
 
         - name: "Assert every alias points at a required model"
           ansible.builtin.assert:
@@ -883,6 +870,9 @@
           loop: "{{ _lemon_docs.results }}"
           loop_control:
             label: "{{ item.item | basename }}"
+
+    - name: "Test the osmos and system1 roles"
+      ansible.builtin.include_tasks: tasks/osmos.yml
 
     - name: "Test every backend playbook repoints the UI"
       block:

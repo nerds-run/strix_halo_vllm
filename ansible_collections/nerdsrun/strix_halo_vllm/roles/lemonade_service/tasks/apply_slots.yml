@@ -8,6 +8,18 @@
 # EVICTION WARNING: new options only take effect when the model next loads, so
 # this reloads it. Anything mid-request against the old process is interrupted.
 
+- name: "Check the slot target is a model this deployment installs"
+  ansible.builtin.assert:
+    that:
+      - lemonade_slot_target_model in lemonade_models
+    fail_msg: >-
+      The slot profiles are sized for {{ lemonade_slot_target_model }}, which is
+      not in lemonade_models. Add it there and run deploy:lemonade first.
+    quiet: true
+  tags:
+    - lemonade
+    - lemonade_slots
+
 - name: "Compute the slot configuration"
   ansible.builtin.include_tasks: slot_args.yml
   tags:

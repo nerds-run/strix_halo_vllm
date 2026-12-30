@@ -1,0 +1,39 @@
+---
+# Start osmos_profile and wait until it answers. systemd stops whatever else
+# has the GPU (Conflicts=). Also the entry point of playbooks/model_switch.yml.
+#
+# Earlier failures, and quick switches, count towards the start limit.
+- name: "Clear the start limit of osmos-{{ osmos_profile }}"  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "systemctl --user reset-failed osmos-{{ osmos_profile }}"
+  changed_when: false
+  failed_when: false
+  become: false
+
+- name: "Start osmos-{{ osmos_profile }}"
+  ansible.builtin.systemd:
+    name: "osmos-{{ osmos_profile }}"
+    state: started
+    scope: user
+  become: false
+
+# Stops at the first failed start and shows the engine's own message.
+- name: "Wait for the model to load: {{ osmos_profile }}"
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      since=$(date '+%F %T')
+      for _ in $(seq {{ (osmos_ready_timeout / 2) | int }}); do
+        curl -sf -m 5 http://127.0.0.1:{{ osmos_port }}/health >/dev/null && exit 0
+        case $(systemctl --user show -P SubState osmos-{{ osmos_profile }}) in
+          failed|auto-restart*)
+            journalctl --user -u osmos-{{ osmos_profile }} --since "$since" --no-pager -o cat | grep osmos- | tail -8 >&2
+            exit 1 ;;
+        esac
+        sleep 2
+      done
+      echo "not ready after {{ osmos_ready_timeout }} s" >&2
+      exit 1
+    executable: /bin/bash
+  changed_when: false
+  become: false

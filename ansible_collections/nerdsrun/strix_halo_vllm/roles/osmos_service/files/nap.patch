@@ -1,0 +1,35 @@
+--- a/src/run/hip_gpu.c
++++ b/src/run/hip_gpu.c
+@@ -1,3 +1,4 @@
++#include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
+ #include <time.h>
+@@ -271,13 +272,26 @@
+ 
+ bool gpu_event_wait(void *ev, bool spin) { return ev && poll(event_query, ev, spin); }
+ 
++/* OSMOS_NAP=1: a wait for a whole step sleeps (gpu_event_wait's per-layer waits still spin). a step is tens of ms, a
++   late wake at most 250 us, and the spin holds a core at 100% for as long as the model writes */
++static bool nap(void)
++{
++  static int on = -1;
++  if (on < 0)
++  {
++    const char *e = getenv("OSMOS_NAP");
++    on = e && e[0] == '1';
++  }
++  return on;
++}
++
+ bool gpu_stream_wait(void *ev, void *stream, bool spin)
+ {
+   if (!ev)
+     return gpu_stream_drain(stream);
+   if (hipEventRecord((hipEvent_t)ev, (hipStream_t)stream) != hipSuccess)
+     return false;
+-  return gpu_event_wait(ev, spin);
++  return gpu_event_wait(ev, spin && !nap());
+ }
+ 
+ /* the stream polled itself - no event recorded (a record per wait measured 2% of osmos1.7b's decode: kept_greedy's

@@ -15,8 +15,7 @@
 #
 # Digest below == llama.cpp build 13441 (commit 6a56d78b9, the
 # vulkan-radv_20261217T202712 push; multi-arch index digest). The previous pin,
-# build 10400, is what the older docs/PERFORMANCE.md tables were measured on —
-# it is tagged on the box as localhost/pin/vulkan-radv:b10400 for rollback.
+# build 10400, is what the older docs/PERFORMANCE.md tables were measured on.
 # b13441 is past b10875, so it takes --load-mode, not --no-mmap / -dio (see
 # llamacpp_legacy_mmap_flags below).
 #
@@ -547,6 +546,8 @@ llamacpp_model_profiles:
       # limitation, not a quant property, so a prefix-reuse pool here would
       # reserve RAM that can never be used. Budget for a full prefill on every
       # turn in multi-turn use.
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~97 GB).
+  # Superseded by DeepSeek V4.1 in osmos_service.
   deepseek-v4:
     # DeepSeek-V4-Flash-0731 — 284B MoE / 13B active, on mainline llama.cpp
     # on the default Vulkan image. The capability flagship of the fleet.
@@ -924,6 +925,7 @@ llamacpp_model_profiles:
       - "--cache-ram 2048"
       - "--slot-save-path /models/slot-cache"
       - "--metrics"
+  # RETIRED 2026-12 (weights deleted; redeploying re-downloads ~109 GB).
   glm5:
     # GLM-5.3-Flash — 320.3B total / 18B active MoE, `glm5-next` architecture:
     # KDA linear attention, MLA with a DSA indexer + kpool compression,

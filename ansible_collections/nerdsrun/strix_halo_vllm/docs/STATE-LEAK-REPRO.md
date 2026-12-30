@@ -87,5 +87,4 @@ What stays:
 - `scripts/correctness_check.py --modes needle` is the regression test. Run it
   after every Lemonade or llama.cpp bump, with thinking on, and read the
   reasoning, not only the verdict: the leak showed in a PASSING case first.
-- The rollback tag `localhost/pin/lemonade:11.9.0` still exists on the box for
-  emergencies, but it carries this bug. Prefer rolling forward.
+- Do not roll back to 11.9.0: it carries this bug. Roll forward instead.

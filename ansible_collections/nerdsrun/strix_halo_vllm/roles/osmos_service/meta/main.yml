@@ -1,0 +1,25 @@
+---
+galaxy_info:
+  role_name: osmos_service
+  namespace: nerdsrun
+  author: nerdsrun
+  description: >-
+    Serve very large MoE models (NemoChonk Nano 95B, DeepSeek V4.1 Flash) with
+    libosmos on AMD Strix Halo (gfx1151): engine built from a pinned commit,
+    one rootless Podman Quadlet per model, and an OpenAI-compatible API.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Fedora
+      versions:
+        - all
+  galaxy_tags:
+    - amd
+    - gpu
+    - rocm
+    - podman
+    - systemd
+    - strix_halo
+
+dependencies:
+  - role: nerdsrun.strix_halo_vllm.host_prereqs

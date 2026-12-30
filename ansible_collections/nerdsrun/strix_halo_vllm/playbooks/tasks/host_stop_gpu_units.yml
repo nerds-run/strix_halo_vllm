@@ -5,10 +5,20 @@
 # These are generated Quadlet units: `systemctl disable` is a silent no-op on
 # them, so the only durable state worth recording is "was it active".
 
+# osmos_service installs one unit per profile, so they are looked up, not listed.
+- name: Find the running osmos and System 1 units  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: "systemctl --user list-units --type=service --state=active --plain --no-legend osmos-*.service system1-server.service"
+  register: host_osmos_units
+  changed_when: false
+  become: false
+
 - name: Record which GPU units are active  # noqa: command-instead-of-module — the module cannot report state without changing it
   ansible.builtin.command:
     cmd: "systemctl --user is-active {{ item }}"
-  loop: "{{ host_gpu_units }}"
+  loop: >-
+    {{ host_gpu_units + (host_osmos_units.stdout_lines | map('split') | map('first')
+       | map('regex_replace', '[.]service$', '') | list) }}
   register: host_gpu_units_state
   changed_when: false
   failed_when: false

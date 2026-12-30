@@ -87,12 +87,11 @@ strix_halo_kernel_reboot_allowed: true
 This adds to the kernel command line:
 
 ```
-iommu=pt amdgpu.gttsize=126976 ttm.pages_limit=32505856
+amdgpu.gttsize=126976 ttm.pages_limit=32505856
 ```
 
 | Parameter | Effect |
 |---|---|
-| `iommu=pt` | IOMMU passthrough -- reduces DMA overhead |
 | `amdgpu.gttsize=126976` | ~124 GB GTT (GPU-accessible system RAM) |
 | `ttm.pages_limit=32505856` | Raises the TTM page limit to match |
 
@@ -265,7 +264,7 @@ The failure mode is not gradual — the pool grows as snapshots accumulate, so a
 The `gpu_tuning` role writes two things to persist across reboots:
 
 - **`power_dpm_force_performance_level=high`** — pins the iGPU at max clocks so Vulkan compute load doesn't hunt DVFS states. Measured **+~7% decode** and a 5-10× reduction in tok/s variance on MoE workloads.
-- **`amd_iommu=off` kernel arg** (via `kernel_tuning` role) — disables AMD IOMMU. Measured **+~6% memory bandwidth** on gfx1151 per strix-halo-guide. Trade-off: loses DMA isolation (fine on single-user inference hosts). Override with `strix_halo_kernel_args_remove: []` to keep `iommu=pt` if your deployment needs DMA protection.
+- **The IOMMU stays on.** `amd_iommu=off` was the default until 2026-12-29 for a reported ~6% more memory bandwidth, but the NPU driver refuses to start without the IOMMU. Turning it back on, kernel 7.3.11, same prompts at temperature 0: NemoChonk 68.8 / 64.9 / 73.3 → 68.3 / 64.6 / 72.8 tok/s for one chat (-1%), 49.2 / 45.0 → 48.8 / 44.1 for two, identical text. One run each; the other models were not compared.
 
 ### Hybrid Mamba-Transformer Models (Nemotron-3)
 
@@ -807,6 +806,130 @@ All numbers on AMD Ryzen AI Max+ 395, 128 GB LPDDR5x-8000, Fedora 43.
 - [Getting Started](GETTING_STARTED.md) -- Full setup walkthrough
 - [Troubleshooting](TROUBLESHOOTING.md) -- Fix common issues
 - [Variables Reference](VARIABLES.md) -- All configuration options
+
+---
+
+## libosmos: NemoChonk Nano and DeepSeek V4.1 (measured December 2026)
+
+Eleven tasks with hidden graders: nine programming problems, one tool-use task (refunds) and questions on an ~82K-token document. Temperature 1.0. Answers could use 32,000 tokens, thinking included, except in the `qwen4` rerun.
+
+| | Correct | Finished but wrong | Ran out of tokens | Time |
+|---|---|---|---|---|
+| NemoChonk Nano, pass 1 | 10/11 | 0 | 1 | 37 min |
+| NemoChonk Nano, pass 2 | 11/11 | 0 | 0 | 38 min |
+| DeepSeek V4.1, pass 1 (one task at a time) | 11/11 | 0 | 0 | 80 min |
+| DeepSeek V4.1, pass 2 | 10/11 | 1 | 0 | 48 min |
+| Muse Glimmer 1.5, pass 1 (v0.38.6) | 10/11 | 0 | 1 | 39 min |
+| Muse Glimmer 1.5, pass 2 (v0.38.6) | 11/11 | 0 | 0 | 35 min |
+| `qwen4` (Lemonade), pass 1 | 6/11 | 2 | 3 | 37 min |
+| `qwen4`, 480K-token answers | 2/4, then stopped | 2 | 0 | n/a |
+
+- **Muse is the default** since 2026-12-29, for the agent results below. On these tasks all three osmos models solved 21 of 22; NemoChonk's and Muse's one miss ran out of tokens, DeepSeek's was a wrong answer. Two passes are too few to rank them, and tests that all three nearly max out cannot separate them.
+- **More room did not fix `qwen4`.** With 480K tokens it finished the regex task it had run out on, using 36,996, and got it wrong. It also failed the cron task it had passed before.
+- All passes except DeepSeek's first ran two tasks at a time.
+
+### Speed
+
+| | One chat | Two chats, each | Reading a fresh 76K document |
+|---|---|---|---|
+| NemoChonk Nano | 65-73 tok/s | 45-49 tok/s | 38 s (v0.35.5) |
+| DeepSeek V4.1 | 31-37 tok/s on code, 22-25 on prose | 16-25 tok/s | 90 s (v0.35.5) |
+| Muse Glimmer 1.5 | 40-48 tok/s | 34-41 tok/s | not measured |
+| `qwen4` | ~75 tok/s | 37-50 tok/s | not measured |
+
+DeepSeek's figures are 700-token answers on 2026-12-25; one code answer at effort `high` came in at 23. The hard-test runs two days earlier showed 40-47 for one chat and 26-31 for two, which later runs did not reproduce. The cause is not known.
+
+#### Engine v0.35.5 → v0.38.6 (2026-12-29)
+
+The same prompts at temperature 0, 700-token answers, in the order old, new, new, old:
+
+| | One chat, three prompts | Two chats, each | CPU |
+|---|---|---|---|
+| NemoChonk, v0.35.5 | 55.0 / 52.3 / 57.1 tok/s | 38.2 / 34.0 | 71 °C |
+| NemoChonk, v0.38.6 | 68.7 / 64.9 / 73.2 tok/s (+24-28%) | 49.0 / 44.9 (+28-32%) | 75 °C |
+| DeepSeek V4.1, v0.35.5 | 27.1 / 28.3 / 29.1 tok/s | 25.2 / 17.0 | 77 °C |
+| DeepSeek V4.1, v0.38.6 | 27.0 / 28.2 / 28.8 tok/s | 25.1 / 16.9 | 77 °C |
+
+The one-chat text was identical on both versions for both models. On v0.38.6 both also passed 11/11 known answers, a tool call, and retrieval at 8K, 32K and 131K tokens. The other libosmos results in this section are from v0.35.5 and were not repeated.
+
+### Long context
+
+Six questions on one long log: facts, a correction, and sums over scattered entries. Both models got all six right at every size.
+
+| Prompt | NemoChonk Nano | Its reading / writing speed | DeepSeek V4.1 |
+|---|---|---|---|
+| ~222K tokens | 3 min | 1,713 / 50 tok/s | 6 min |
+| ~444K tokens | 6 min | 1,361 / 48 tok/s | 13 min |
+| ~800K tokens | 14 min | 1,021 / 41 tok/s | 27 min |
+
+NemoChonk left at least 44 GiB of RAM available throughout. These are first reads; a follow-up in the same chat reuses the cache.
+
+Muse Glimmer was only tested to 131K tokens. It found the hidden fact, but took 264 s to read and answer, against 70 s for NemoChonk and 166 s for DeepSeek on the same check. It is dense, so every word uses all 30B weights: the hard tests peaked at 85 °C on the GPU and 151 W.
+
+### Building an app
+
+The same six steps to a Go/Fyne desktop weather app, compile errors fed back each time:
+
+| | Time | Tokens written | Compile fixes | Result |
+|---|---|---|---|---|
+| NemoChonk, effort `low` | 18 min | 60,076 (31,181 thinking) | 3 | Correct data; unreadable in dark mode |
+| DeepSeek V4.1, thinking off | 40 min | ~42,000 | 6 | Better looking; current temperature always 0, favourites lost on restart |
+| Muse Glimmer, effort `low` (v0.38.6) | 11 min | 33,284 (1,556 thinking) | 4 | Correct data and a tidy dark design; search box a few letters wide, favourites lost on restart |
+
+NemoChonk then fixed its own dark mode, text sizes and an overlapping label in opencode: 16 minutes, ~38,600 tokens, 141 tool calls. Build, vet and its tests pass, but it also lost the coloured cards in light mode without noticing. Muse Glimmer fixed three bugs in its own app the same way (search box width, favourites lost on restart, a stray character) in 2.5 minutes, ~7,200 tokens and 40 tool calls, with nothing else broken. The bugs were different and smaller, so the times do not compare. DeepSeek was not run in opencode. One app each, so this describes these runs and does not rank the models.
+
+### Coding with an agent (2026-12-29)
+
+Both models at effort `low` in opencode, on engine v0.38.6, one try per task.
+
+| | Muse Glimmer 1.5 | NemoChonk Nano |
+|---|---|---|
+| Terminal-Bench 2.0 sample, 8 of 10 tasks could start | 6/8 | 8/8 |
+| Five real bugs from a private Go repository, clear tickets | 5/5, 11 min, 12,100 tokens | 5/5, 13 min, 19,400 tokens |
+| Five larger ones, vague tickets | 5/5, 20 min, 28,500 tokens | 5/5, 40 min, 61,800 tokens |
+
+- The repository tasks were graded with the tests of the original fixes, which the models never saw, in a sandbox without network. Times are the sum of all five; two ran at once.
+- Two tasks were regraded for both models after the first grading marked them down for a rule the ticket did not mention, and for discarding a test they had rightly updated.
+- NemoChonk's largest fix also changed code that the hidden tests do not cover, and that part was not checked.
+- Muse is the better default for coding: the same results for half the time and tokens on the larger tasks. NemoChonk reads long prompts almost four times as fast.
+
+### NAPKIN, another engine for this chip (2026-12-29)
+
+[NAPKIN](https://github.com/mavizao/napkin) v2.9.1 uses the GPU and the NPU. Tested in a container without network, `--fast`, thinking off, temperature 0. It is not part of this collection.
+
+| | Writing, one chat | Four chats, total | Reading 24K / 96K tokens |
+|---|---|---|---|
+| Qwen4-35B-A3B | 153-190 tok/s | 292 tok/s | 4,818 / 4,127 tok/s |
+| NemoChonk Nano | 105-134 tok/s | 153 tok/s | 3,386 / 3,024 tok/s |
+
+- **NemoChonk's tool calls break.** NAPKIN writes the call id into the history, which this model's prompt format (Tekken v15) no longer has, and the model starts to copy it. A long tool-calling job failed 6 of 6 times; without the ids it passed 4 of 4. In opencode it still failed once, after 107 calls, so there is a second cause. The same model on libosmos had no failures.
+- Qwen4 passed a shorter tool-calling test 3 of 3 times and scored 5/11 on the hard tests, against 6/11 in Lemonade.
+- It needs the IOMMU, NPU firmware 1.1.2.65 or later and an unlimited `memlock`; Fedora's default is 8 MB.
+
+### System 1 decision models
+
+128 made-up yes/no, choice and score decisions:
+
+| | Correct | Typical | Memory |
+|---|---|---|---|
+| `lightning-4b` | 124/128 | 0.18 s | ~7 GB |
+| `d3` | 128/128 | 0.97 s | ~20 GB |
+| `qwen4` with a JSON schema | 125/128 | 0.31 s | the main model |
+
+Running beside a big model costs it little. Under a nonstop stream of decisions, NemoChonk kept ~50 tok/s with `lightning-4b` and ~49 with `d3`. DeepSeek leaves about 13 GB free beside `lightning-4b`, so do not pair it with `d3`.
+
+### Sleeping instead of holding a CPU core
+
+Upstream polls the GPU in a busy loop, which holds one core at 100% while the model writes. `files/nap.patch` lets it sleep instead, and `osmos_cpu_nap` (on by default) turns that on. Same prompts at temperature 0 on one build, in the order off, on, on, off:
+
+| | Cores used | CPU | Package power | One chat |
+|---|---|---|---|---|
+| NemoChonk, polling (upstream) | 1.00 | 86 °C | 117 W | 56.3 tok/s |
+| NemoChonk, sleeping | 0.05 | 72 °C | 108 W | 54.4 tok/s (-3%) |
+| DeepSeek V4.1, polling | 0.74 | 76 °C | 108 W | 27.4 tok/s |
+| DeepSeek V4.1, sleeping | 0.64 | 75 °C | 105 W | 27.3 tok/s |
+
+The text was identical in every run. DeepSeek gains little because it spends its CPU time elsewhere.
 
 ---
 
